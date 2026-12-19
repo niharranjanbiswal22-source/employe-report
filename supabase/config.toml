@@ -51,3 +51,6 @@ verify_jwt = false
 
 [functions.otp-auth]
 verify_jwt = false
+
+[functions.razorpay-payments]
+verify_jwt = true

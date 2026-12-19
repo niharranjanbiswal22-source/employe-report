@@ -192,3 +192,58 @@ export interface ComplianceRow {
   leave_days: number;
   compliance_percent: number;
 }
+
+export interface SubscriptionPlan {
+  id: string;
+  plan_code: 'FREE_TRIAL' | 'BASIC' | 'BUSINESS' | 'ENTERPRISE';
+  plan_name: string;
+  description: string | null;
+  price_monthly: number;
+  price_yearly: number;
+  employee_limit: number;
+  storage_limit_mb: number;
+  trial_days: number;
+  max_company_admins: number;
+  features?: string[];
+  is_active?: boolean;
+}
+
+export interface CompanySubscription {
+  id: string;
+  company_id: string;
+  plan_name: string;
+  status: string;
+  start_date: string;
+  end_date: string;
+  employee_limit: number;
+  storage_limit_mb: number;
+}
+
+export interface PaymentGatewayPublicConfig {
+  enabled: boolean;
+  allow_self_serve: boolean;
+  currency: string;
+  key_id: string;
+  gateway_mode: string;
+  secret_configured?: boolean;
+}
+
+export interface PaymentTransaction {
+  id: string;
+  company_id: string;
+  plan_code: string;
+  billing_cycle: 'monthly' | 'yearly' | 'custom';
+  provider: 'razorpay' | 'razorpay_link' | 'manual';
+  currency: string;
+  amount_paise: number;
+  amount_display: number;
+  razorpay_order_id: string | null;
+  razorpay_payment_id: string | null;
+  razorpay_payment_link_id: string | null;
+  razorpay_payment_link_url: string | null;
+  status: 'created' | 'pending' | 'paid' | 'failed' | 'refunded' | 'cancelled';
+  receipt: string;
+  failure_reason: string | null;
+  paid_at: string | null;
+  created_at: string;
+}

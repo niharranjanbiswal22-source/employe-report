@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Building2, Users, FileText, CreditCard, Globe, Phone, Mail, MapPin } from 'lucide-react';
+import { X, Building2, Users, FileText, CreditCard, Globe, Phone, Mail, MapPin, Link2, Banknote, Copy } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Company, Profile, Subscription } from '../types/database';
 
@@ -24,6 +24,10 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
   const [storageLimitMb, setStorageLimitMb] = useState(512);
   const [endDate, setEndDate] = useState('');
   const [savingSub, setSavingSub] = useState(false);
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const [paymentLinkUrl, setPaymentLinkUrl] = useState<string | null>(null);
+  const [billingNotice, setBillingNotice] = useState<string | null>(null);
+  const [billingBusy, setBillingBusy] = useState(false);
 
   useEffect(() => {
     if (!company) return;
@@ -73,6 +77,7 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
 
   const handleSaveSubscription = async () => {
     setSavingSub(true);
+    setBillingNotice(null);
     try {
       await supabase.functions.invoke('admin-actions', {
         body: {
@@ -85,9 +90,67 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
           endDate: endDate || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
         },
       });
+      setBillingNotice('Subscription limits updated.');
       onRefresh();
     } finally {
       setSavingSub(false);
+    }
+  };
+
+  const handleGeneratePaymentLink = async () => {
+    if (planName === 'FREE_TRIAL') {
+      setBillingNotice('Select BASIC, BUSINESS, or ENTERPRISE to generate a Razorpay payment link.');
+      return;
+    }
+    setBillingBusy(true);
+    setBillingNotice(null);
+    try {
+      const { data, error } = await supabase.functions.invoke('razorpay-payments', {
+        body: {
+          action: 'create_order',
+          companyId: company.id,
+          planCode: planName,
+          billingCycle,
+          mode: 'payment_link',
+        },
+      });
+      if (error || data?.error) {
+        setBillingNotice(data?.error ?? error?.message ?? 'Failed to generate Razorpay link.');
+        return;
+      }
+      setPaymentLinkUrl(data.paymentLinkUrl);
+      setBillingNotice(`Razorpay link created (${data.currency} ${data.amountDisplay}) and notified to Company Admin.`);
+      onRefresh();
+    } finally {
+      setBillingBusy(false);
+    }
+  };
+
+  const handleRecordManualPayment = async () => {
+    if (planName === 'FREE_TRIAL') {
+      setBillingNotice('Select a paid plan to record settlement.');
+      return;
+    }
+    setBillingBusy(true);
+    setBillingNotice(null);
+    try {
+      const { data, error } = await supabase.functions.invoke('razorpay-payments', {
+        body: {
+          action: 'record_manual_payment',
+          companyId: company.id,
+          planCode: planName,
+          billingCycle,
+          referenceNote: 'Recorded via Company Details by Super Admin',
+        },
+      });
+      if (error || data?.error) {
+        setBillingNotice(data?.error ?? error?.message ?? 'Manual settlement failed.');
+        return;
+      }
+      setBillingNotice(`Offline payment recorded & ${planName} (${billingCycle}) activated.`);
+      onRefresh();
+    } finally {
+      setBillingBusy(false);
     }
   };
 
@@ -211,14 +274,55 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
               />
             </div>
           </div>
-          <button
-            type="button"
-            disabled={savingSub}
-            onClick={handleSaveSubscription}
-            className="mt-3 rounded-xl bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
-          >
-            {savingSub ? 'Saving...' : 'Update Subscription'}
-          </button>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={savingSub || billingBusy}
+              onClick={handleSaveSubscription}
+              className="rounded-xl bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+            >
+              {savingSub ? 'Saving...' : 'Update Subscription'}
+            </button>
+            <select
+              value={billingCycle}
+              onChange={(e) => setBillingCycle(e.target.value as 'monthly' | 'yearly')}
+              className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700"
+            >
+              <option value="monthly">Monthly Billing</option>
+              <option value="yearly">Yearly Billing</option>
+            </select>
+            <button
+              type="button"
+              disabled={billingBusy}
+              onClick={handleGeneratePaymentLink}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#102B50] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1a3f75] disabled:opacity-60"
+            >
+              <Link2 className="h-3.5 w-3.5" /> Generate Razorpay Link
+            </button>
+            <button
+              type="button"
+              disabled={billingBusy}
+              onClick={handleRecordManualPayment}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
+            >
+              <Banknote className="h-3.5 w-3.5" /> Mark Paid (Manual)
+            </button>
+          </div>
+          {billingNotice && (
+            <p className="mt-2 text-xs font-medium text-[#2563EB]">{billingNotice}</p>
+          )}
+          {paymentLinkUrl && (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-slate-50 p-2.5 text-xs">
+              <span className="truncate font-mono text-slate-700">{paymentLinkUrl}</span>
+              <button
+                type="button"
+                onClick={() => navigator.clipboard?.writeText(paymentLinkUrl)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-[#102B50] hover:bg-slate-100"
+              >
+                <Copy className="h-3 w-3" /> Copy Link
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="mt-5">

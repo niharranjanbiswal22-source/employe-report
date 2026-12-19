@@ -21,21 +21,21 @@ INSERT INTO public.subscription_plans (
     'BASIC',
     'Basic Plan',
     'Essential daily reporting and employee management for growing teams.',
-    29.00, 290.00, 35, 2048, 14, 2,
+    499.00, 4990.00, 35, 2048, 14, 2,
     '["Daily Work Reports", "Employee Management", "Basic CSV/Excel Exports", "Up to 35 Employees", "2 GB Storage"]'::jsonb
 ),
 (
     'BUSINESS',
     'Business Plan',
     'Multi-admin management, advanced analytics, and full PDF & Excel exports.',
-    79.00, 790.00, 150, 10240, 14, 5,
+    1499.00, 14990.00, 150, 10240, 14, 5,
     '["Multiple Company Admins", "Advanced Analytics", "PDF & Excel Exports", "Up to 150 Employees", "10 GB Storage"]'::jsonb
 ),
 (
     'ENTERPRISE',
     'Enterprise Plan',
     'Custom employee limits, custom reporting templates, and priority support.',
-    199.00, 1990.00, 1000, 51200, 30, 20,
+    3999.00, 39990.00, 1000, 51200, 30, 20,
     '["Custom Employee Limits", "Custom Report Templates", "Advanced Compliance Rules", "Priority Support", "50 GB Storage"]'::jsonb
 )
 ON CONFLICT (plan_code) DO NOTHING;

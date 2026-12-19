@@ -85,16 +85,23 @@ export const FieldInput: React.FC<
 export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
   const palette: Record<string, { bg: string; fg: string }> = {
     active: { bg: BRAND.colors.successLight, fg: BRAND.colors.success },
+    paid: { bg: BRAND.colors.successLight, fg: BRAND.colors.success },
     reviewed: { bg: BRAND.colors.successLight, fg: BRAND.colors.success },
+    trial: { bg: BRAND.colors.blueLight, fg: BRAND.colors.blue },
     submitted: { bg: BRAND.colors.blueLight, fg: BRAND.colors.blue },
     resubmitted: { bg: BRAND.colors.blueLight, fg: BRAND.colors.blue },
     under_review: { bg: '#E0E7FF', fg: '#4338CA' },
     draft: { bg: '#F1F5F9', fg: '#475569' },
+    created: { bg: BRAND.colors.warningLight, fg: '#B45309' },
     pending: { bg: BRAND.colors.warningLight, fg: '#B45309' },
     pending_approval: { bg: BRAND.colors.warningLight, fg: '#B45309' },
     correction_requested: { bg: BRAND.colors.warningLight, fg: '#B45309' },
+    expired: { bg: BRAND.colors.warningLight, fg: '#B45309' },
     blocked: { bg: BRAND.colors.dangerLight, fg: BRAND.colors.danger },
     rejected: { bg: BRAND.colors.dangerLight, fg: BRAND.colors.danger },
+    failed: { bg: BRAND.colors.dangerLight, fg: BRAND.colors.danger },
+    refunded: { bg: '#F3E8FF', fg: '#7E22CE' },
+    cancelled: { bg: '#F1F5F9', fg: '#475569' },
     deactivated: { bg: '#F1F5F9', fg: '#475569' },
   };
   const colors = palette[status] ?? { bg: '#F1F5F9', fg: '#475569' };

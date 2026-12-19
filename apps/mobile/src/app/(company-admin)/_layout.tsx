@@ -61,6 +61,14 @@ export default function CompanyAdminTabsLayout() {
           tabBarIcon: ({ color, size }) => <Settings size={size} color={color} />,
         }}
       />
+      <Tabs.Screen
+        name="subscription"
+        options={{
+          href: null,
+          title: 'Subscription',
+          headerTitle: 'Subscription & Billing',
+        }}
+      />
     </Tabs>
   );
 }

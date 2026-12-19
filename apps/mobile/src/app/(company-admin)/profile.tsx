@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
+import { CreditCard } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { Card, FieldInput, PrimaryButton } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
@@ -20,6 +22,7 @@ const WEEKDAYS = [
 ];
 
 export default function CompanyAdminProfileSettingsScreen() {
+  const router = useRouter();
   const { profile, refreshProfile, signOut } = useAuth();
   const company = profile?.companies;
 
@@ -197,6 +200,18 @@ export default function CompanyAdminProfileSettingsScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
+      <Card style={styles.section}>
+        <Text style={styles.heading}>Subscription & Razorpay Billing</Text>
+        <Text style={styles.label}>
+          View active plan, employee & storage quotas, upgrade via Razorpay, and check receipts.
+        </Text>
+        <PrimaryButton
+          title="Manage Subscription & Billing"
+          icon={<CreditCard size={16} color="#FFFFFF" />}
+          onPress={() => router.push('/(company-admin)/subscription')}
+        />
+      </Card>
+
       <Card style={styles.section}>
         <Text style={styles.heading}>My Admin Profile</Text>
         <FieldInput

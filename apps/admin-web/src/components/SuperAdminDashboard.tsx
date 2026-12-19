@@ -17,6 +17,10 @@ import {
   X,
   Bell,
   KeyRound,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Copy,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -34,11 +38,14 @@ import { supabase } from '../lib/supabase';
 import {
   AuditLog,
   Company,
+  GatewayConfig,
+  PaymentTransaction,
   Profile,
   Subscription,
   SubscriptionPlan,
   SupportRequest,
 } from '../types/database';
+import { formatCurrencyAmount, summarizeTransactions } from '../lib/billing';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CompanyDetailsModal } from './CompanyDetailsModal';
 
@@ -75,6 +82,17 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   const [users, setUsers] = useState<Profile[]>([]);
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [transactions, setTransactions] = useState<PaymentTransaction[]>([]);
+  const [gatewayConfig, setGatewayConfig] = useState<GatewayConfig>({
+    enabled: true,
+    allow_self_serve: true,
+    currency: 'INR',
+    key_id: '',
+    gateway_mode: 'live',
+    secret_configured: false,
+  });
+  const [savingGateway, setSavingGateway] = useState(false);
+  const [txBusyId, setTxBusyId] = useState<string | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [supportRequests, setSupportRequests] = useState<SupportRequest[]>([]);
   const [reportStats, setReportStats] = useState<{
@@ -145,10 +163,18 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         supabase.from('platform_settings').select('*'),
       ]);
 
+      const { data: billingRes } = await supabase.functions.invoke('razorpay-payments', {
+        body: { action: 'get_billing_overview' },
+      });
+
       setCompanies((compData ?? []) as Company[]);
       setUsers((userData ?? []) as Profile[]);
       setPlans((planData ?? []) as SubscriptionPlan[]);
       setSubscriptions((subData ?? []) as Subscription[]);
+      if (billingRes?.gateway) setGatewayConfig(billingRes.gateway as GatewayConfig);
+      if (billingRes?.transactions) {
+        setTransactions(billingRes.transactions as PaymentTransaction[]);
+      }
       setAuditLogs((auditData ?? []) as AuditLog[]);
       setSupportRequests((supData ?? []) as SupportRequest[]);
 
@@ -292,6 +318,21 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         });
         if (error) throw error;
         showToast('User sessions revoked globally.');
+      } else if (confirmState.action === 'refund_payment') {
+        const { data, error } = await supabase.functions.invoke('razorpay-payments', {
+          body: {
+            action: 'refund_payment',
+            transactionId: confirmState.targetId,
+            reason: reason || 'Refund issued by Super Admin.',
+            cancelSubscription: true,
+          },
+        });
+        if (error || data?.error) throw new Error(data?.error ?? error?.message ?? 'Refund failed');
+        showToast(
+          data?.refundId
+            ? `Razorpay refund processed (${data.refundId}).`
+            : 'Payment marked refunded and subscription cancelled.'
+        );
       } else {
         const { data, error } = await supabase.functions.invoke('admin-actions', {
           body: {
@@ -318,19 +359,66 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   };
 
   const savePlanEdit = async (plan: SubscriptionPlan) => {
-    const { error } = await supabase.functions.invoke('admin-actions', {
+    const { data, error } = await supabase.functions.invoke('razorpay-payments', {
       body: {
-        action: 'update_subscription_plan',
+        action: 'update_plan_full',
         planCode: plan.plan_code,
+        planName: plan.plan_name,
         priceMonthly: plan.price_monthly,
         priceYearly: plan.price_yearly,
         employeeLimit: plan.employee_limit,
         storageLimitMb: plan.storage_limit_mb,
         trialDays: plan.trial_days,
+        maxCompanyAdmins: plan.max_company_admins,
+        isActive: plan.is_active ?? true,
       },
     });
-    if (!error) showToast(`Saved ${plan.plan_name} configuration.`);
+    if (error || data?.error) {
+      showToast(data?.error ?? error?.message ?? 'Failed to save plan');
+    } else {
+      showToast(`Saved ${plan.plan_name} configuration.`);
+    }
     await fetchAllData();
+  };
+
+  const saveGatewaySettings = async () => {
+    setSavingGateway(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('razorpay-payments', {
+        body: {
+          action: 'update_gateway_settings',
+          enabled: gatewayConfig.enabled,
+          allowSelfServe: gatewayConfig.allow_self_serve,
+          currency: gatewayConfig.currency,
+          keyId: gatewayConfig.key_id,
+        },
+      });
+      if (error || data?.error) {
+        showToast(data?.error ?? error?.message ?? 'Failed to save Razorpay gateway settings');
+        return;
+      }
+      if (data?.gateway) setGatewayConfig(data.gateway as GatewayConfig);
+      showToast('Razorpay Payment Gateway settings updated.');
+    } finally {
+      setSavingGateway(false);
+    }
+  };
+
+  const syncTransactionStatus = async (txId: string) => {
+    setTxBusyId(txId);
+    try {
+      const { data, error } = await supabase.functions.invoke('razorpay-payments', {
+        body: { action: 'sync_transaction_status', transactionId: txId },
+      });
+      if (error || data?.error) {
+        showToast(data?.error ?? error?.message ?? 'Sync failed');
+        return;
+      }
+      showToast(`Razorpay status synced: ${String(data?.status || 'checked').toUpperCase()}`);
+      await fetchAllData();
+    } finally {
+      setTxBusyId(null);
+    }
   };
 
   const savePlatformSettings = async () => {
@@ -391,11 +479,18 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   const statusBadge = (status: string) => {
     const styles: Record<string, string> = {
       active: 'bg-emerald-50 text-emerald-700',
+      paid: 'bg-emerald-50 text-emerald-700',
+      trial: 'bg-blue-50 text-blue-700',
+      created: 'bg-amber-50 text-amber-700',
       pending: 'bg-amber-50 text-amber-700',
       pending_approval: 'bg-amber-50 text-amber-700',
       rejected: 'bg-red-50 text-red-700',
+      failed: 'bg-red-50 text-red-700',
+      refunded: 'bg-purple-50 text-purple-700',
       suspended: 'bg-orange-50 text-orange-700',
+      expired: 'bg-orange-50 text-orange-700',
       blocked: 'bg-red-50 text-red-700',
+      cancelled: 'bg-slate-100 text-slate-600',
       deactivated: 'bg-slate-100 text-slate-600',
     };
     return (
@@ -738,98 +833,390 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             </div>
           )}
 
-          {/* SUBSCRIPTIONS */}
-          {activeNav === 'subscriptions' && (
-            <div className="space-y-6">
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                {plans.map((p, idx) => (
-                  <div key={p.id} className="rounded-2xl bg-white p-5 shadow-sm">
-                    <h3 className="text-base font-bold text-[#102B50]">{p.plan_name}</h3>
-                    <p className="mt-1 text-xs text-slate-500">{p.description}</p>
-                    <div className="mt-4 space-y-2 text-xs">
-                      <label className="block">
-                        <span className="text-slate-500">Monthly Price ($)</span>
-                        <input
-                          type="number"
-                          value={p.price_monthly}
-                          onChange={(e) => {
-                            const copy = [...plans];
-                            copy[idx] = { ...p, price_monthly: Number(e.target.value) };
-                            setPlans(copy);
-                          }}
-                          className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-1.5"
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="text-slate-500">Employee Limit</span>
-                        <input
-                          type="number"
-                          value={p.employee_limit}
-                          onChange={(e) => {
-                            const copy = [...plans];
-                            copy[idx] = { ...p, employee_limit: Number(e.target.value) };
-                            setPlans(copy);
-                          }}
-                          className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-1.5"
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="text-slate-500">Storage Limit (MB)</span>
-                        <input
-                          type="number"
-                          value={p.storage_limit_mb}
-                          onChange={(e) => {
-                            const copy = [...plans];
-                            copy[idx] = { ...p, storage_limit_mb: Number(e.target.value) };
-                            setPlans(copy);
-                          }}
-                          className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-1.5"
-                        />
-                      </label>
+          {/* SUBSCRIPTIONS & RAZORPAY CONTROL */}
+          {activeNav === 'subscriptions' && (() => {
+            const txSummary = summarizeTransactions(transactions);
+            const curSymbol = gatewayConfig.currency === 'USD' ? '$' : '₹';
+            return (
+              <div className="space-y-6">
+                {/* Razorpay Gateway Master Controls */}
+                <div className="rounded-2xl bg-white p-5 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#2563EB]">
+                        <CreditCard className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <h3 className="text-base font-bold text-[#102B50]">
+                          Razorpay Payment Gateway Control
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          Super Admin controls live gateway status, checkout mode, currency, and plan pricing.
+                        </p>
+                      </div>
                     </div>
-                    <button
-                      onClick={() => savePlanEdit(p)}
-                      className="mt-4 w-full rounded-xl bg-[#102B50] py-2 text-xs font-semibold text-white hover:bg-[#1d457d]"
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+                        gatewayConfig.secret_configured
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-red-50 text-red-700'
+                      }`}
                     >
-                      Save Plan
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      {gatewayConfig.secret_configured
+                        ? `Live Secret Secured (${gatewayConfig.gateway_mode.toUpperCase()})`
+                        : 'Server Secret Missing'}
+                    </span>
+                  </div>
+
+                  <div className="mt-4 grid gap-4 md:grid-cols-4">
+                    <label className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-xs font-semibold text-[#102B50]">
+                      <span>Gateway Enabled</span>
+                      <input
+                        type="checkbox"
+                        checked={gatewayConfig.enabled}
+                        onChange={(e) =>
+                          setGatewayConfig((prev) => ({ ...prev, enabled: e.target.checked }))
+                        }
+                        className="h-4 w-4 accent-[#2563EB]"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-xs font-semibold text-[#102B50]">
+                      <span>Allow Self-Serve Upgrade</span>
+                      <input
+                        type="checkbox"
+                        checked={gatewayConfig.allow_self_serve}
+                        onChange={(e) =>
+                          setGatewayConfig((prev) => ({
+                            ...prev,
+                            allow_self_serve: e.target.checked,
+                          }))
+                        }
+                        className="h-4 w-4 accent-[#2563EB]"
+                      />
+                    </label>
+                    <label className="block text-xs">
+                      <span className="font-semibold text-slate-600">Currency</span>
+                      <select
+                        value={gatewayConfig.currency}
+                        onChange={(e) =>
+                          setGatewayConfig((prev) => ({ ...prev, currency: e.target.value }))
+                        }
+                        className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+                      >
+                        <option value="INR">INR (₹)</option>
+                        <option value="USD">USD ($)</option>
+                      </select>
+                    </label>
+                    <label className="block text-xs">
+                      <span className="font-semibold text-slate-600">Razorpay Key ID</span>
+                      <input
+                        type="text"
+                        value={gatewayConfig.key_id}
+                        onChange={(e) =>
+                          setGatewayConfig((prev) => ({ ...prev, key_id: e.target.value }))
+                        }
+                        placeholder="rzp_live_..."
+                        className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-[11px] text-slate-500">
+                      Key Secret is stored strictly inside Supabase Edge Function Secrets and is never sent to browsers or mobile devices.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={savingGateway}
+                      onClick={saveGatewaySettings}
+                      className="rounded-xl bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                    >
+                      {savingGateway ? 'Saving...' : 'Save Gateway Settings'}
                     </button>
                   </div>
-                ))}
-              </div>
+                </div>
 
-              <div className="rounded-2xl bg-white p-5 shadow-sm">
-                <h3 className="text-sm font-bold text-[#102B50]">Company Subscriptions</h3>
-                <div className="mt-3 overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-100 uppercase text-slate-500">
-                      <tr>
-                        <th className="py-2 pr-4">Company</th>
-                        <th className="py-2 pr-4">Plan</th>
-                        <th className="py-2 pr-4">Employee Limit</th>
-                        <th className="py-2 pr-4">Storage</th>
-                        <th className="py-2 pr-4">End Date</th>
-                        <th className="py-2">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {subscriptions.map((s) => (
-                        <tr key={s.id}>
-                          <td className="py-2.5 pr-4 font-semibold text-[#102B50]">
-                            {s.companies?.company_name ?? s.company_id}
-                          </td>
-                          <td className="py-2.5 pr-4 font-semibold">{s.plan_name}</td>
-                          <td className="py-2.5 pr-4">{s.employee_limit}</td>
-                          <td className="py-2.5 pr-4">{s.storage_limit_mb} MB</td>
-                          <td className="py-2.5 pr-4">{s.end_date}</td>
-                          <td className="py-2.5">{statusBadge(s.status)}</td>
+                {/* Revenue KPI Cards */}
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-2xl bg-white p-4 shadow-sm">
+                    <p className="text-xs font-semibold text-slate-500">Total Revenue Collected</p>
+                    <p className="mt-1 text-2xl font-bold text-emerald-600">
+                      {formatCurrencyAmount(txSummary.totalPaidRevenue, gatewayConfig.currency)}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-white p-4 shadow-sm">
+                    <p className="text-xs font-semibold text-slate-500">Paid Transactions</p>
+                    <p className="mt-1 text-2xl font-bold text-[#102B50]">{txSummary.paidCount}</p>
+                  </div>
+                  <div className="rounded-2xl bg-white p-4 shadow-sm">
+                    <p className="text-xs font-semibold text-slate-500">Pending Links / Orders</p>
+                    <p className="mt-1 text-2xl font-bold text-amber-600">{txSummary.pendingCount}</p>
+                  </div>
+                  <div className="rounded-2xl bg-white p-4 shadow-sm">
+                    <p className="text-xs font-semibold text-slate-500">Refunded Payments</p>
+                    <p className="mt-1 text-2xl font-bold text-red-600">{txSummary.refundedCount}</p>
+                  </div>
+                </div>
+
+                {/* Subscription Plan Editor */}
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                  {plans.map((p, idx) => (
+                    <div key={p.id} className="rounded-2xl bg-white p-5 shadow-sm">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="text-base font-bold text-[#102B50]">{p.plan_name}</h3>
+                          <span className="text-[10px] font-semibold uppercase text-slate-400">
+                            {p.plan_code}
+                          </span>
+                        </div>
+                        <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                          <input
+                            type="checkbox"
+                            checked={p.is_active ?? true}
+                            onChange={(e) => {
+                              const copy = [...plans];
+                              copy[idx] = { ...p, is_active: e.target.checked };
+                              setPlans(copy);
+                            }}
+                            className="h-3.5 w-3.5 accent-[#16A34A]"
+                          />
+                          Active
+                        </label>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500">{p.description}</p>
+                      <div className="mt-4 space-y-2 text-xs">
+                        <label className="block">
+                          <span className="text-slate-500">Monthly Price ({curSymbol})</span>
+                          <input
+                            type="number"
+                            value={p.price_monthly}
+                            onChange={(e) => {
+                              const copy = [...plans];
+                              copy[idx] = { ...p, price_monthly: Number(e.target.value) };
+                              setPlans(copy);
+                            }}
+                            className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-1.5"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="text-slate-500">Yearly Price ({curSymbol})</span>
+                          <input
+                            type="number"
+                            value={p.price_yearly}
+                            onChange={(e) => {
+                              const copy = [...plans];
+                              copy[idx] = { ...p, price_yearly: Number(e.target.value) };
+                              setPlans(copy);
+                            }}
+                            className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-1.5"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="text-slate-500">Employee Limit</span>
+                          <input
+                            type="number"
+                            value={p.employee_limit}
+                            onChange={(e) => {
+                              const copy = [...plans];
+                              copy[idx] = { ...p, employee_limit: Number(e.target.value) };
+                              setPlans(copy);
+                            }}
+                            className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-1.5"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="text-slate-500">Storage Limit (MB)</span>
+                          <input
+                            type="number"
+                            value={p.storage_limit_mb}
+                            onChange={(e) => {
+                              const copy = [...plans];
+                              copy[idx] = { ...p, storage_limit_mb: Number(e.target.value) };
+                              setPlans(copy);
+                            }}
+                            className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-1.5"
+                          />
+                        </label>
+                      </div>
+                      <button
+                        onClick={() => savePlanEdit(p)}
+                        className="mt-4 w-full rounded-xl bg-[#102B50] py-2 text-xs font-semibold text-white hover:bg-[#1d457d]"
+                      >
+                        Save Plan
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Company Subscriptions */}
+                <div className="rounded-2xl bg-white p-5 shadow-sm">
+                  <h3 className="text-sm font-bold text-[#102B50]">Company Subscriptions</h3>
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-slate-100 uppercase text-slate-500">
+                        <tr>
+                          <th className="py-2 pr-4">Company</th>
+                          <th className="py-2 pr-4">Plan</th>
+                          <th className="py-2 pr-4">Employee Limit</th>
+                          <th className="py-2 pr-4">Storage</th>
+                          <th className="py-2 pr-4">End Date</th>
+                          <th className="py-2 pr-4">Status</th>
+                          <th className="py-2 text-right">Billing Control</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {subscriptions.map((s) => {
+                          const compObj = companies.find((c) => c.id === s.company_id) ?? null;
+                          return (
+                            <tr key={s.id}>
+                              <td className="py-2.5 pr-4 font-semibold text-[#102B50]">
+                                {s.companies?.company_name ?? s.company_id}
+                              </td>
+                              <td className="py-2.5 pr-4 font-semibold">{s.plan_name}</td>
+                              <td className="py-2.5 pr-4">{s.employee_limit}</td>
+                              <td className="py-2.5 pr-4">{s.storage_limit_mb} MB</td>
+                              <td className="py-2.5 pr-4">{s.end_date}</td>
+                              <td className="py-2.5 pr-4">{statusBadge(s.status)}</td>
+                              <td className="py-2.5 text-right">
+                                {compObj && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedCompany(compObj)}
+                                    className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-[#102B50] hover:bg-slate-50"
+                                  >
+                                    Manage / Payment Link
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Payment Transactions Ledger */}
+                <div className="rounded-2xl bg-white p-5 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-[#102B50]">
+                      Razorpay & Manual Payment Transactions
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={fetchAllData}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    >
+                      <RefreshCw className="h-3 w-3" /> Refresh
+                    </button>
+                  </div>
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-slate-100 uppercase text-slate-500">
+                        <tr>
+                          <th className="py-2 pr-3">Date</th>
+                          <th className="py-2 pr-3">Company</th>
+                          <th className="py-2 pr-3">Plan</th>
+                          <th className="py-2 pr-3">Amount</th>
+                          <th className="py-2 pr-3">Gateway Ref</th>
+                          <th className="py-2 pr-3">Status</th>
+                          <th className="py-2 text-right">Super Admin Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {transactions.map((tx) => (
+                          <tr key={tx.id}>
+                            <td className="py-2.5 pr-3 text-slate-500">
+                              {new Date(tx.created_at).toLocaleString()}
+                            </td>
+                            <td className="py-2.5 pr-3 font-semibold text-[#102B50]">
+                              {tx.companies?.company_name ?? tx.company_id}
+                            </td>
+                            <td className="py-2.5 pr-3">
+                              {tx.plan_code}{' '}
+                              <span className="text-[10px] uppercase text-slate-400">
+                                ({tx.billing_cycle})
+                              </span>
+                            </td>
+                            <td className="py-2.5 pr-3 font-bold text-[#102B50]">
+                              {formatCurrencyAmount(tx.amount_display, tx.currency)}
+                            </td>
+                            <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-600">
+                              <div>
+                                {tx.razorpay_payment_id ||
+                                  tx.razorpay_order_id ||
+                                  tx.razorpay_payment_link_id ||
+                                  tx.receipt}
+                              </div>
+                              {tx.razorpay_payment_link_url && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(tx.razorpay_payment_link_url!);
+                                    showToast('Payment link copied to clipboard.');
+                                  }}
+                                  className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-sans font-semibold text-[#2563EB] hover:underline"
+                                >
+                                  <Copy className="h-3 w-3" /> Copy Payment Link
+                                </button>
+                              )}
+                            </td>
+                            <td className="py-2.5 pr-3">{statusBadge(tx.status)}</td>
+                            <td className="py-2.5 text-right">
+                              <div className="flex justify-end gap-1.5">
+                                {(tx.status === 'created' || tx.status === 'pending') &&
+                                  tx.provider !== 'manual' && (
+                                    <button
+                                      type="button"
+                                      disabled={txBusyId === tx.id}
+                                      onClick={() => syncTransactionStatus(tx.id)}
+                                      className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2.5 py-1 text-xs font-semibold text-[#2563EB] hover:bg-blue-50"
+                                    >
+                                      <RefreshCw className="h-3 w-3" /> Sync
+                                    </button>
+                                  )}
+                                {tx.status === 'paid' && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setConfirmState({
+                                        open: true,
+                                        action: 'refund_payment',
+                                        title: 'Issue Refund & Cancel Subscription?',
+                                        message:
+                                          tx.provider === 'manual'
+                                            ? 'This marks the manual payment as refunded and cancels the subscription.'
+                                            : 'This calls Razorpay Refunds API for this payment and cancels the company subscription.',
+                                        confirmLabel: 'Confirm Refund',
+                                        variant: 'danger',
+                                        requireReason: true,
+                                        targetId: tx.id,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
+                                  >
+                                    <RotateCcw className="h-3 w-3" /> Refund
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                        {transactions.length === 0 && (
+                          <tr>
+                            <td colSpan={7} className="py-6 text-center text-slate-400">
+                              No subscription payment transactions recorded yet.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* ANALYTICS */}
           {activeNav === 'analytics' && (

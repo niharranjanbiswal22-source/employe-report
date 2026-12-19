@@ -48,6 +48,40 @@ export interface SubscriptionPlan {
   storage_limit_mb: number;
   trial_days: number;
   max_company_admins: number;
+  is_active?: boolean;
+}
+
+export interface GatewayConfig {
+  enabled: boolean;
+  allow_self_serve: boolean;
+  currency: string;
+  key_id: string;
+  gateway_mode: string;
+  secret_configured?: boolean;
+}
+
+export interface PaymentTransaction {
+  id: string;
+  company_id: string;
+  subscription_id: string | null;
+  initiated_by: string | null;
+  plan_code: string;
+  billing_cycle: 'monthly' | 'yearly' | 'custom';
+  provider: 'razorpay' | 'razorpay_link' | 'manual';
+  currency: string;
+  amount_paise: number;
+  amount_display: number;
+  razorpay_order_id: string | null;
+  razorpay_payment_id: string | null;
+  razorpay_payment_link_id: string | null;
+  razorpay_payment_link_url: string | null;
+  status: 'created' | 'pending' | 'paid' | 'failed' | 'refunded' | 'cancelled';
+  receipt: string;
+  notes: Record<string, unknown>;
+  failure_reason: string | null;
+  paid_at: string | null;
+  created_at: string;
+  companies?: { company_name: string; company_code: string | null } | null;
 }
 
 export interface Subscription {

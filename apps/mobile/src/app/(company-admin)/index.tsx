@@ -3,7 +3,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { useFocusEffect, useRouter } from 'expo-router';
 import { getLocalDateStr } from '@/lib/validation';
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Stop, Text as SvgText } from 'react-native-svg';
-import { Building2, Calendar, ChevronDown, Clock, Star, Trophy, Users } from 'lucide-react-native';
+import { Building2, Calendar, ChevronDown, Clock, CreditCard, Star, Trophy, Users } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -20,6 +20,7 @@ export default function CompanyAdminDashboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [weeklySeries, setWeeklySeries] = useState<number[]>([0, 0, 0, 0, 0, 0, 0]);
   const [deptSlices, setDeptSlices] = useState<{ name: string; count: number; pct: number }[]>([]);
+  const [subPlan, setSubPlan] = useState<{ plan_name: string; end_date: string; status: string } | null>(null);
   const [stats, setStats] = useState({
     totalEmployees: 0,
     todayReports: 0,
@@ -37,7 +38,7 @@ export default function CompanyAdminDashboardScreen() {
       const isoToday = now.getDay() === 0 ? 7 : now.getDay();
       const monday = getLocalDateStr(new Date(now.getTime() - (isoToday - 1) * 86400000));
 
-      const [{ data: members }, { data: rpts }, { data: compRows }] = await Promise.all([
+      const [{ data: members }, { data: rpts }, { data: compRows }, { data: subRow }] = await Promise.all([
         supabase
           .from('profiles')
           .select('id, status')
@@ -55,7 +56,15 @@ export default function CompanyAdminDashboardScreen() {
           p_start_date: monthStartStr,
           p_end_date: todayStr,
         }),
+        supabase
+          .from('subscriptions')
+          .select('plan_name, end_date, status')
+          .eq('company_id', profile.company_id)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
       ]);
+      if (subRow) setSubPlan(subRow as { plan_name: string; end_date: string; status: string });
 
       const empList = members ?? [];
       const rptList = (rpts ?? []) as Report[];
@@ -288,6 +297,25 @@ export default function CompanyAdminDashboardScreen() {
             </View>
           </View>
         </View>
+
+        {/* Subscription & Razorpay Billing Banner */}
+        <Pressable
+          onPress={() => router.push('/(company-admin)/subscription')}
+          style={styles.subBanner}
+        >
+          <View style={styles.subIconBox}>
+            <CreditCard size={18} color="#2563EB" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.subTitle}>
+              Plan: {subPlan?.plan_name ?? 'FREE_TRIAL'} ({(subPlan?.status ?? 'trial').toUpperCase()})
+            </Text>
+            <Text style={styles.subMeta}>
+              Valid until {subPlan?.end_date ?? '—'} • Tap to upgrade via Razorpay
+            </Text>
+          </View>
+          <Text style={styles.subCta}>Upgrade</Text>
+        </Pressable>
       </View>
     </ScrollView>
   );
@@ -359,4 +387,34 @@ const styles = StyleSheet.create({
   legendName: { flex: 1, fontSize: 13, fontWeight: '600', color: '#334155' },
   legendPct: { fontSize: 13, fontWeight: '800', color: '#0F172A' },
   emptyTxt: { fontSize: 12, color: '#64748B' },
+  subBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    padding: 14,
+  },
+  subIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subTitle: { fontSize: 13, fontWeight: '800', color: '#0E2954' },
+  subMeta: { fontSize: 11, color: '#64748B', marginTop: 2 },
+  subCta: {
+    backgroundColor: '#2563EB',
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
 });

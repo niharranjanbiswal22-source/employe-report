@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Card, FieldInput, PrimaryButton } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
 import { showAlert } from '@/lib/alert';
@@ -10,6 +10,13 @@ export default function SuperAdminSettingsMobile() {
   const [serviceId, setServiceId] = useState('');
   const [templateId, setTemplateId] = useState('');
   const [publicKey, setPublicKey] = useState('');
+
+  const [rzpEnabled, setRzpEnabled] = useState(true);
+  const [rzpSelfServe, setRzpSelfServe] = useState(true);
+  const [rzpCurrency, setRzpCurrency] = useState('INR');
+  const [rzpKeyId, setRzpKeyId] = useState('');
+  const [rzpSecretConfigured, setRzpSecretConfigured] = useState(false);
+
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -23,6 +30,18 @@ export default function SuperAdminSettingsMobile() {
         setServiceId(cfg.service_id ?? '');
         setTemplateId(cfg.template_id ?? '');
         setPublicKey(cfg.public_key ?? '');
+      });
+
+    supabase.functions
+      .invoke('razorpay-payments', { body: { action: 'get_billing_overview' } })
+      .then(({ data }) => {
+        if (data?.gateway) {
+          setRzpEnabled(Boolean(data.gateway.enabled));
+          setRzpSelfServe(Boolean(data.gateway.allow_self_serve));
+          setRzpCurrency(data.gateway.currency || 'INR');
+          setRzpKeyId(data.gateway.key_id || '');
+          setRzpSecretConfigured(Boolean(data.gateway.secret_configured));
+        }
       });
   }, []);
 
@@ -46,6 +65,28 @@ export default function SuperAdminSettingsMobile() {
     }
   };
 
+  const saveRazorpayConfig = async () => {
+    setSaving(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('razorpay-payments', {
+        body: {
+          action: 'update_gateway_settings',
+          enabled: rzpEnabled,
+          allowSelfServe: rzpSelfServe,
+          currency: rzpCurrency.trim().toUpperCase() || 'INR',
+          keyId: rzpKeyId.trim(),
+        },
+      });
+      if (error || data?.error) {
+        showAlert('Error', data?.error ?? error?.message ?? 'Failed to save gateway config');
+        return;
+      }
+      showAlert('Saved', 'Razorpay payment gateway controls updated.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <ScrollView style={styles.page} contentContainerStyle={{ padding: 16, gap: 14 }}>
       <Card>
@@ -53,6 +94,24 @@ export default function SuperAdminSettingsMobile() {
         <Text style={styles.sub}>
           {profile?.full_name} ({profile?.email})
         </Text>
+      </Card>
+
+      <Card>
+        <Text style={styles.heading}>Razorpay Gateway Control</Text>
+        <Text style={styles.sub}>
+          Server Secret: {rzpSecretConfigured ? 'Configured securely on server' : 'Not configured'}
+        </Text>
+        <View style={styles.switchRow}>
+          <Text style={styles.switchLbl}>Gateway Enabled</Text>
+          <Switch value={rzpEnabled} onValueChange={setRzpEnabled} />
+        </View>
+        <View style={styles.switchRow}>
+          <Text style={styles.switchLbl}>Allow Company Self-Serve Upgrade</Text>
+          <Switch value={rzpSelfServe} onValueChange={setRzpSelfServe} />
+        </View>
+        <FieldInput label="Razorpay Key ID" value={rzpKeyId} onChangeText={setRzpKeyId} />
+        <FieldInput label="Currency (INR / USD)" value={rzpCurrency} onChangeText={setRzpCurrency} />
+        <PrimaryButton title="Save Gateway Controls" loading={saving} onPress={saveRazorpayConfig} />
       </Card>
 
       <Card>
@@ -71,5 +130,12 @@ export default function SuperAdminSettingsMobile() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#F5F7FB' },
   heading: { fontSize: 16, fontWeight: '800', color: '#0E2954', marginBottom: 8 },
-  sub: { fontSize: 13, color: '#64748B' },
+  sub: { fontSize: 13, color: '#64748B', marginBottom: 8 },
+  switchRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  switchLbl: { fontSize: 13, fontWeight: '600', color: '#0E2954', flex: 1 },
 });
