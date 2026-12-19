@@ -47,6 +47,7 @@ export default function CompanyEmployeesScreen() {
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  const [newEmployeeId, setNewEmployeeId] = useState('');
   const [newDesignation, setNewDesignation] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newDeptId, setNewDeptId] = useState<string>('');
@@ -56,6 +57,7 @@ export default function CompanyEmployeesScreen() {
   // Selected Employee Details Modal (Daily Reports first, plus Profile & Controls tab)
   const [selectedEmp, setSelectedEmp] = useState<Profile | null>(null);
   const [empModalTab, setEmpModalTab] = useState<'reports' | 'controls'>('reports');
+  const [editEmployeeId, setEditEmployeeId] = useState('');
   const [editDesignation, setEditDesignation] = useState('');
   const [editDeptId, setEditDeptId] = useState('');
   const [empLogins, setEmpLogins] = useState<{ logged_in_at: string; platform: string | null }[]>([]);
@@ -117,6 +119,7 @@ export default function CompanyEmployeesScreen() {
   const openMemberDetails = async (emp: Profile) => {
     setSelectedEmp(emp);
     setEmpModalTab('reports');
+    setEditEmployeeId(emp.employee_id ?? '');
     setEditDesignation(emp.designation ?? '');
     setEditDeptId(emp.department_id ?? '');
 
@@ -174,6 +177,7 @@ export default function CompanyEmployeesScreen() {
           fullName: newName.trim(),
           email: newEmail.trim().toLowerCase(),
           phone: newPhone.trim(),
+          employeeId: newEmployeeId.trim().toUpperCase() || null,
           designation: newDesignation.trim(),
           departmentId: newDeptId || null,
           role: newRole,
@@ -188,6 +192,7 @@ export default function CompanyEmployeesScreen() {
       setNewName('');
       setNewEmail('');
       setNewPhone('');
+      setNewEmployeeId('');
       setNewDesignation('');
       setNewPassword('');
       loadMembers();
@@ -199,14 +204,25 @@ export default function CompanyEmployeesScreen() {
 
   const handleSaveEmployeeEdit = async () => {
     if (!selectedEmp) return;
-    await supabase
-      .from('profiles')
-      .update({
+    const cleanedEmpId = editEmployeeId.trim().toUpperCase();
+    if (!cleanedEmpId) {
+      showAlert('Invalid Employee ID', 'Employee ID cannot be empty.');
+      return;
+    }
+    const { data, error } = await supabase.functions.invoke('admin-actions', {
+      body: {
+        action: 'update_member_profile',
+        profileId: selectedEmp.id,
+        employeeId: cleanedEmpId,
         designation: editDesignation.trim(),
-        department_id: editDeptId || null,
-      })
-      .eq('id', selectedEmp.id);
-    showAlert('Updated', 'Employee details saved.');
+        departmentId: editDeptId || null,
+      },
+    });
+    if (error || data?.error) {
+      showAlert('Error', data?.error ?? error?.message ?? 'Failed to update employee.');
+      return;
+    }
+    showAlert('Updated', `Employee details & ID (${cleanedEmpId}) saved.`);
     setSelectedEmp(null);
     loadMembers();
   };
@@ -384,6 +400,13 @@ export default function CompanyEmployeesScreen() {
             keyboardType="email-address"
           />
           <FieldInput label="Mobile Number" value={newPhone} onChangeText={setNewPhone} />
+          <FieldInput
+            label="Employee ID (Optional - auto-generated if blank)"
+            value={newEmployeeId}
+            onChangeText={(t) => setNewEmployeeId(t.toUpperCase())}
+            autoCapitalize="characters"
+            placeholder="e.g. SMC-002"
+          />
           <FieldInput label="Designation" value={newDesignation} onChangeText={setNewDesignation} />
 
           <Text style={styles.deptLabel}>Assign Department</Text>
@@ -503,6 +526,13 @@ export default function CompanyEmployeesScreen() {
             ) : (
               <>
                 <Card>
+                  <FieldInput
+                    label="Employee ID *"
+                    value={editEmployeeId}
+                    onChangeText={(t) => setEditEmployeeId(t.toUpperCase())}
+                    autoCapitalize="characters"
+                    placeholder="e.g. SMC-001"
+                  />
                   <FieldInput
                     label="Designation"
                     value={editDesignation}

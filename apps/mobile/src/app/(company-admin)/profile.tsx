@@ -24,6 +24,8 @@ export default function CompanyAdminProfileSettingsScreen() {
   const company = profile?.companies;
 
   const [companyName, setCompanyName] = useState(company?.company_name ?? '');
+  const [adminEmployeeId, setAdminEmployeeId] = useState(profile?.employee_id ?? '');
+  const [adminDesignation, setAdminDesignation] = useState(profile?.designation ?? '');
   const [companyPhone, setCompanyPhone] = useState(company?.company_phone ?? '');
   const [address, setAddress] = useState(company?.address ?? '');
   const [website, setWebsite] = useState(company?.website ?? '');
@@ -150,6 +152,35 @@ export default function CompanyAdminProfileSettingsScreen() {
     showAlert('Holiday Added', 'Compliance calendar updated.');
   };
 
+  const handleSaveAdminProfile = async () => {
+    if (!profile) return;
+    const cleaned = adminEmployeeId.trim().toUpperCase();
+    if (!cleaned) {
+      showAlert('Invalid ID', 'Employee ID cannot be empty.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-actions', {
+        body: {
+          action: 'update_member_profile',
+          profileId: profile.id,
+          employeeId: cleaned,
+          designation: adminDesignation.trim(),
+          departmentId: profile.department_id,
+        },
+      });
+      if (error || data?.error) {
+        showAlert('Error', data?.error ?? error?.message ?? 'Update failed.');
+        return;
+      }
+      await refreshProfile();
+      showAlert('Saved', `Your Employee ID (${cleaned}) has been updated.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleChangePassword = async () => {
     if (newPassword.length < 8) {
       showAlert('Invalid Password', 'Minimum 8 characters required.');
@@ -166,6 +197,28 @@ export default function CompanyAdminProfileSettingsScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
+      <Card style={styles.section}>
+        <Text style={styles.heading}>My Admin Profile</Text>
+        <FieldInput
+          label="My Employee ID *"
+          value={adminEmployeeId}
+          onChangeText={(t) => setAdminEmployeeId(t.toUpperCase())}
+          autoCapitalize="characters"
+          placeholder="e.g. SMC-ADMIN-01"
+        />
+        <FieldInput
+          label="Designation"
+          value={adminDesignation}
+          onChangeText={setAdminDesignation}
+        />
+        <PrimaryButton
+          title="Save My Employee ID"
+          variant="navy"
+          loading={busy}
+          onPress={handleSaveAdminProfile}
+        />
+      </Card>
+
       <Card style={styles.section}>
         <Text style={styles.heading}>Company Profile</Text>
         <Text style={styles.codeBadge}>Company Code: {company?.company_code ?? '—'}</Text>

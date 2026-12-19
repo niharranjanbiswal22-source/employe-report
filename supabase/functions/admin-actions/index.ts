@@ -292,11 +292,24 @@ Deno.serve(async (req) => {
       const phone = sanitizeText(body.phone, 30);
       const designation = sanitizeText(body.designation, 100);
       const departmentId = sanitizeText(body.departmentId, 60) || null;
+      const requestedEmpId = sanitizeText(body.employeeId, 40).toUpperCase() || null;
       const role = body.role === 'company_admin' ? 'company_admin' : 'employee';
       const password = typeof body.password === 'string' ? body.password : '';
 
       if (!fullName || !email || password.length < 8) {
         return jsonResponse({ error: 'Full name, email, and password (min 8 chars) are required.' }, 400);
+      }
+
+      if (requestedEmpId) {
+        const { data: dupEmp } = await serviceClient
+          .from('profiles')
+          .select('id')
+          .eq('company_id', companyId)
+          .eq('employee_id', requestedEmpId)
+          .maybeSingle();
+        if (dupEmp) {
+          return jsonResponse({ error: `Employee ID "${requestedEmpId}" is already assigned in your company.` }, 409);
+        }
       }
 
       // Check subscription limits
@@ -329,7 +342,11 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: authErr?.message ?? 'Failed to create member auth user.' }, 400);
       }
 
-      const { data: empId } = await serviceClient.rpc('generate_employee_id', { p_company_id: companyId });
+      let empId = requestedEmpId;
+      if (!empId) {
+        const { data: generatedId } = await serviceClient.rpc('generate_employee_id', { p_company_id: companyId });
+        empId = generatedId ?? 'EMP001';
+      }
 
       const { data: newProf, error: profErr } = await serviceClient
         .from('profiles')
@@ -379,6 +396,67 @@ Deno.serve(async (req) => {
       });
 
       return jsonResponse({ success: true, profile: newProf });
+    }
+
+    if (action === 'update_member_profile') {
+      const targetId = sanitizeText(body.profileId, 60);
+      const nextEmpId = sanitizeText(body.employeeId, 40).toUpperCase();
+      const nextDesignation = sanitizeText(body.designation, 100);
+      const nextDeptId = sanitizeText(body.departmentId, 60) || null;
+
+      if (!nextEmpId) {
+        return jsonResponse({ error: 'Employee ID cannot be empty.' }, 400);
+      }
+
+      const { data: target } = await serviceClient
+        .from('profiles')
+        .select('id, employee_id, company_id')
+        .eq('id', targetId)
+        .eq('company_id', companyId)
+        .single();
+
+      if (!target) {
+        return jsonResponse({ error: 'Member not found in your company.' }, 404);
+      }
+
+      if (nextEmpId !== target.employee_id) {
+        const { data: dupEmp } = await serviceClient
+          .from('profiles')
+          .select('id')
+          .eq('company_id', companyId)
+          .eq('employee_id', nextEmpId)
+          .neq('id', targetId)
+          .maybeSingle();
+
+        if (dupEmp) {
+          return jsonResponse({ error: `Employee ID "${nextEmpId}" is already in use.` }, 409);
+        }
+      }
+
+      const { error: updErr } = await serviceClient
+        .from('profiles')
+        .update({
+          employee_id: nextEmpId,
+          designation: nextDesignation || null,
+          department_id: nextDeptId,
+        })
+        .eq('id', targetId)
+        .eq('company_id', companyId);
+
+      if (updErr) {
+        return jsonResponse({ error: updErr.message }, 400);
+      }
+
+      await writeAuditLog(serviceClient, {
+        company_id: companyId,
+        user_id: caller.id,
+        action: 'MEMBER_PROFILE_UPDATED',
+        entity_type: 'profile',
+        entity_id: targetId,
+        details: { previous_employee_id: target.employee_id, employee_id: nextEmpId },
+      });
+
+      return jsonResponse({ success: true, employee_id: nextEmpId });
     }
 
     if (
