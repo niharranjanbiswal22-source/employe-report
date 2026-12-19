@@ -1,0 +1,88 @@
+export type UserRole = 'super_admin' | 'company_admin' | 'employee';
+export type CompanyStatus = 'pending' | 'active' | 'rejected' | 'suspended' | 'deactivated';
+export type ProfileStatus = 'pending_approval' | 'active' | 'blocked' | 'rejected' | 'deactivated';
+
+export interface Company {
+  id: string;
+  company_code: string | null;
+  company_name: string;
+  company_email: string;
+  company_phone: string;
+  address: string;
+  city: string;
+  state: string;
+  country: string;
+  website: string | null;
+  logo_url: string | null;
+  status: CompanyStatus;
+  rejection_reason: string | null;
+  created_at: string;
+  approved_at: string | null;
+}
+
+export interface Profile {
+  id: string;
+  auth_user_id: string;
+  company_id: string | null;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  employee_id: string | null;
+  role: UserRole;
+  designation: string | null;
+  status: ProfileStatus;
+  email_verified: boolean;
+  last_login_at: string | null;
+  created_at: string;
+  companies?: Company | null;
+}
+
+export interface SubscriptionPlan {
+  id: string;
+  plan_code: 'FREE_TRIAL' | 'BASIC' | 'BUSINESS' | 'ENTERPRISE';
+  plan_name: string;
+  description: string | null;
+  price_monthly: number;
+  price_yearly: number;
+  employee_limit: number;
+  storage_limit_mb: number;
+  trial_days: number;
+  max_company_admins: number;
+}
+
+export interface Subscription {
+  id: string;
+  company_id: string;
+  plan_name: string;
+  status: string;
+  start_date: string;
+  end_date: string;
+  employee_limit: number;
+  storage_limit_mb: number;
+  companies?: { company_name: string; company_code: string | null };
+}
+
+export interface AuditLog {
+  id: string;
+  company_id: string | null;
+  user_id: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface SupportRequest {
+  id: string;
+  company_id: string | null;
+  user_id: string | null;
+  subject: string;
+  message: string;
+  priority: string;
+  status: string;
+  admin_notes: string | null;
+  created_at: string;
+  companies?: { company_name: string } | null;
+  profiles?: { full_name: string; email: string } | null;
+}

@@ -1,0 +1,75 @@
+import React, { useEffect, useState } from 'react';
+import { ScrollView, StyleSheet, Text } from 'react-native';
+import { Card, FieldInput, PrimaryButton } from '@/components/UI';
+import { useAuth } from '@/context/AuthContext';
+import { showAlert } from '@/lib/alert';
+import { supabase } from '@/lib/supabase';
+
+export default function SuperAdminSettingsMobile() {
+  const { profile, signOut } = useAuth();
+  const [serviceId, setServiceId] = useState('');
+  const [templateId, setTemplateId] = useState('');
+  const [publicKey, setPublicKey] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    supabase
+      .from('platform_settings')
+      .select('setting_value')
+      .eq('setting_key', 'emailjs_config')
+      .maybeSingle()
+      .then(({ data }) => {
+        const cfg = (data?.setting_value ?? {}) as Record<string, string>;
+        setServiceId(cfg.service_id ?? '');
+        setTemplateId(cfg.template_id ?? '');
+        setPublicKey(cfg.public_key ?? '');
+      });
+  }, []);
+
+  const saveEmailJs = async () => {
+    setSaving(true);
+    try {
+      await supabase.from('platform_settings').upsert(
+        {
+          setting_key: 'emailjs_config',
+          setting_value: {
+            service_id: serviceId.trim(),
+            template_id: templateId.trim(),
+            public_key: publicKey.trim(),
+          },
+        },
+        { onConflict: 'setting_key' }
+      );
+      showAlert('Saved', 'EmailJS OTP configuration updated.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <ScrollView style={styles.page} contentContainerStyle={{ padding: 16, gap: 14 }}>
+      <Card>
+        <Text style={styles.heading}>App Owner Account</Text>
+        <Text style={styles.sub}>
+          {profile?.full_name} ({profile?.email})
+        </Text>
+      </Card>
+
+      <Card>
+        <Text style={styles.heading}>EmailJS OTP Configuration</Text>
+        <FieldInput label="Service ID" value={serviceId} onChangeText={setServiceId} placeholder="service_..." />
+        <FieldInput label="Template ID" value={templateId} onChangeText={setTemplateId} placeholder="template_..." />
+        <FieldInput label="Public Key" value={publicKey} onChangeText={setPublicKey} />
+        <PrimaryButton title="Save EmailJS Config" loading={saving} onPress={saveEmailJs} />
+      </Card>
+
+      <PrimaryButton title="Logout" variant="danger" onPress={signOut} />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: '#F5F7FB' },
+  heading: { fontSize: 16, fontWeight: '800', color: '#0E2954', marginBottom: 8 },
+  sub: { fontSize: 13, color: '#64748B' },
+});

@@ -1,0 +1,26 @@
+export const BRAND = {
+  name: 'EMPLOYE REPORT',
+  tagline: 'Every Employee. Every Activity. One Report.',
+  colors: {
+    navy: '#102B50',
+    blue: '#2563EB',
+    blueLight: '#EFF6FF',
+    background: '#F5F7FB',
+    white: '#FFFFFF',
+    success: '#16A34A',
+    successLight: '#DCFCE7',
+    warning: '#F59E0B',
+    warningLight: '#FEF3C7',
+    danger: '#DC2626',
+    dangerLight: '#FEE2E2',
+    text: '#0F172A',
+    textMuted: '#64748B',
+    border: '#E2E8F0',
+  },
+  radii: {
+    sm: 10,
+    md: 14,
+    lg: 18,
+    xl: 24,
+  },
+} as const;

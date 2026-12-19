@@ -1,0 +1,14 @@
+{
+  "name": "employe-report-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "EMPLOYE REPORT - Secure Multi-Company Employee Reporting SaaS (iOS, Android, Super Admin Web, Supabase)",
+  "scripts": {
+    "mobile": "npm --prefix apps/mobile run start",
+    "mobile:android": "npm --prefix apps/mobile run android",
+    "mobile:ios": "npm --prefix apps/mobile run ios",
+    "admin-web": "npm --prefix apps/admin-web run dev",
+    "admin-web:build": "npm --prefix apps/admin-web run build",
+    "test": "npm --prefix apps/mobile run test && npm --prefix apps/admin-web run test"
+  }
+}

@@ -1,0 +1,319 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { BRAND } from '@/constants/branding';
+import { Card, FieldInput, PrimaryButton } from '@/components/UI';
+import { useAuth } from '@/context/AuthContext';
+import { showAlert } from '@/lib/alert';
+import { uploadCompanyLogo } from '@/lib/storage';
+import { supabase } from '@/lib/supabase';
+import { Department } from '@/types/database';
+
+const WEEKDAYS = [
+  { id: 1, label: 'Mon' },
+  { id: 2, label: 'Tue' },
+  { id: 3, label: 'Wed' },
+  { id: 4, label: 'Thu' },
+  { id: 5, label: 'Fri' },
+  { id: 6, label: 'Sat' },
+  { id: 7, label: 'Sun' },
+];
+
+export default function CompanyAdminProfileSettingsScreen() {
+  const { profile, refreshProfile, signOut } = useAuth();
+  const company = profile?.companies;
+
+  const [companyName, setCompanyName] = useState(company?.company_name ?? '');
+  const [companyPhone, setCompanyPhone] = useState(company?.company_phone ?? '');
+  const [address, setAddress] = useState(company?.address ?? '');
+  const [website, setWebsite] = useState(company?.website ?? '');
+  const [autoApprove, setAutoApprove] = useState(company?.auto_approve_employees ?? false);
+  const [requireGps, setRequireGps] = useState(company?.require_gps ?? false);
+  const [requirePhoto, setRequirePhoto] = useState(company?.require_photo ?? false);
+  const [allowEditAfterSubmit, setAllowEditAfterSubmit] = useState(
+    company?.allow_report_edit_after_submit ?? false
+  );
+  const [deadline, setDeadline] = useState(company?.submission_deadline ?? '21:00:00');
+  const [workingDays, setWorkingDays] = useState<number[]>(
+    company?.working_days ?? [1, 2, 3, 4, 5, 6]
+  );
+
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [newDeptName, setNewDeptName] = useState('');
+  const [holidayDate, setHolidayDate] = useState('');
+  const [holidayName, setHolidayName] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const loadDepartments = useCallback(async () => {
+    if (!profile?.company_id) return;
+    const { data } = await supabase
+      .from('departments')
+      .select('*')
+      .eq('company_id', profile.company_id)
+      .order('department_name');
+    setDepartments((data ?? []) as Department[]);
+  }, [profile?.company_id]);
+
+  useEffect(() => {
+    loadDepartments();
+  }, [loadDepartments]);
+
+  const toggleDay = (dayId: number) => {
+    setWorkingDays((prev) =>
+      prev.includes(dayId) ? prev.filter((d) => d !== dayId) : [...prev, dayId].sort()
+    );
+  };
+
+  const handleUploadLogo = async () => {
+    if (!profile?.company_id) return;
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.75,
+    });
+    if (res.canceled || !res.assets[0]) return;
+    setBusy(true);
+    try {
+      const path = await uploadCompanyLogo({
+        companyId: profile.company_id,
+        localUri: res.assets[0].uri,
+      });
+      await supabase.from('companies').update({ logo_url: path }).eq('id', profile.company_id);
+      await refreshProfile();
+      showAlert('Logo Updated', 'Company logo saved.');
+    } catch (err) {
+      showAlert('Upload Failed', err instanceof Error ? err.message : 'Unable to upload logo');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveCompany = async () => {
+    if (!profile?.company_id) return;
+    setBusy(true);
+    try {
+      const weeklyHolidays = WEEKDAYS.map((w) => w.id).filter((id) => !workingDays.includes(id));
+      const { error } = await supabase
+        .from('companies')
+        .update({
+          company_name: companyName.trim(),
+          company_phone: companyPhone.trim(),
+          address: address.trim(),
+          website: website.trim() || null,
+          auto_approve_employees: autoApprove,
+          require_gps: requireGps,
+          require_photo: requirePhoto,
+          allow_report_edit_after_submit: allowEditAfterSubmit,
+          submission_deadline: deadline,
+          working_days: workingDays,
+          weekly_holidays: weeklyHolidays,
+        })
+        .eq('id', profile.company_id);
+      if (error) throw error;
+      await refreshProfile();
+      showAlert('Saved', 'Company profile & reporting rules updated.');
+    } catch (err) {
+      showAlert('Error', err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAddDepartment = async () => {
+    if (!profile?.company_id || !newDeptName.trim()) return;
+    const { error } = await supabase.from('departments').insert({
+      company_id: profile.company_id,
+      department_name: newDeptName.trim(),
+    });
+    if (error) {
+      showAlert('Error', error.message);
+      return;
+    }
+    setNewDeptName('');
+    loadDepartments();
+    showAlert('Added', 'Department added.');
+  };
+
+  const handleAddHoliday = async () => {
+    if (!profile?.company_id || !holidayDate.trim() || !holidayName.trim()) return;
+    const { error } = await supabase.from('company_holidays').insert({
+      company_id: profile.company_id,
+      holiday_date: holidayDate.trim(),
+      holiday_name: holidayName.trim(),
+    });
+    if (error) {
+      showAlert('Error', error.message);
+      return;
+    }
+    setHolidayDate('');
+    setHolidayName('');
+    showAlert('Holiday Added', 'Compliance calendar updated.');
+  };
+
+  const handleChangePassword = async () => {
+    if (newPassword.length < 8) {
+      showAlert('Invalid Password', 'Minimum 8 characters required.');
+      return;
+    }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      showAlert('Error', error.message);
+      return;
+    }
+    setNewPassword('');
+    showAlert('Password Changed', 'Your Company Admin password has been updated.');
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.scroll}>
+      <Card style={styles.section}>
+        <Text style={styles.heading}>Company Profile</Text>
+        <Text style={styles.codeBadge}>Company Code: {company?.company_code ?? '—'}</Text>
+        <FieldInput label="Company Name" value={companyName} onChangeText={setCompanyName} />
+        <FieldInput label="Phone" value={companyPhone} onChangeText={setCompanyPhone} />
+        <FieldInput label="Address" value={address} onChangeText={setAddress} />
+        <FieldInput label="Website" value={website} onChangeText={setWebsite} />
+        <PrimaryButton
+          title="Upload / Change Company Logo"
+          variant="outline"
+          onPress={handleUploadLogo}
+          style={{ marginBottom: 12 }}
+        />
+      </Card>
+
+      <Card style={styles.section}>
+        <Text style={styles.heading}>Reporting Rules & Schedule</Text>
+        <Text style={styles.label}>Working Days (unchecked days are Weekly Holidays)</Text>
+        <View style={styles.daysRow}>
+          {WEEKDAYS.map((d) => {
+            const active = workingDays.includes(d.id);
+            return (
+              <Pressable
+                key={d.id}
+                onPress={() => toggleDay(d.id)}
+                style={[styles.dayChip, active && styles.dayChipActive]}
+              >
+                <Text style={[styles.dayText, active && { color: '#FFF' }]}>{d.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <FieldInput
+          label="Daily Submission Deadline (HH:MM:SS)"
+          value={deadline}
+          onChangeText={setDeadline}
+        />
+
+        <View style={styles.switchRow}>
+          <Text style={styles.switchLbl}>Auto-approve New Employees</Text>
+          <Switch value={autoApprove} onValueChange={setAutoApprove} />
+        </View>
+        <View style={styles.switchRow}>
+          <Text style={styles.switchLbl}>Require GPS Location on Reports</Text>
+          <Switch value={requireGps} onValueChange={setRequireGps} />
+        </View>
+        <View style={styles.switchRow}>
+          <Text style={styles.switchLbl}>Require Photo Attachment</Text>
+          <Switch value={requirePhoto} onValueChange={setRequirePhoto} />
+        </View>
+        <View style={styles.switchRow}>
+          <Text style={styles.switchLbl}>Allow Editing After Submit</Text>
+          <Switch value={allowEditAfterSubmit} onValueChange={setAllowEditAfterSubmit} />
+        </View>
+
+        <PrimaryButton title="Save Company Settings" loading={busy} onPress={handleSaveCompany} />
+      </Card>
+
+      <Card style={styles.section}>
+        <Text style={styles.heading}>Departments ({departments.length})</Text>
+        <View style={styles.deptList}>
+          {departments.map((d) => (
+            <View key={d.id} style={styles.deptPill}>
+              <Text style={styles.deptPillText}>{d.department_name}</Text>
+            </View>
+          ))}
+        </View>
+        <FieldInput
+          label="New Department Name"
+          value={newDeptName}
+          onChangeText={setNewDeptName}
+          placeholder="e.g. Export Sales"
+        />
+        <PrimaryButton title="Add Department" variant="outline" onPress={handleAddDepartment} />
+      </Card>
+
+      <Card style={styles.section}>
+        <Text style={styles.heading}>Add Company Holiday</Text>
+        <FieldInput
+          label="Holiday Date (YYYY-MM-DD)"
+          value={holidayDate}
+          onChangeText={setHolidayDate}
+          placeholder="2026-12-25"
+        />
+        <FieldInput
+          label="Holiday Name"
+          value={holidayName}
+          onChangeText={setHolidayName}
+          placeholder="Christmas Day"
+        />
+        <PrimaryButton title="Add Holiday" variant="outline" onPress={handleAddHoliday} />
+      </Card>
+
+      <Card style={styles.section}>
+        <Text style={styles.heading}>Change Admin Password</Text>
+        <FieldInput
+          label="New Password (Min 8 chars)"
+          value={newPassword}
+          onChangeText={setNewPassword}
+          secureTextEntry
+        />
+        <PrimaryButton title="Update Password" variant="navy" onPress={handleChangePassword} />
+      </Card>
+
+      <PrimaryButton title="Logout" variant="danger" onPress={signOut} />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: { padding: 16, paddingBottom: 40 },
+  section: { marginBottom: 14 },
+  heading: { fontSize: 16, fontWeight: '800', color: BRAND.colors.navy, marginBottom: 10 },
+  codeBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: BRAND.colors.blueLight,
+    color: BRAND.colors.blue,
+    fontWeight: '800',
+    fontSize: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    marginBottom: 12,
+  },
+  label: { fontSize: 12, fontWeight: '600', color: BRAND.colors.textMuted, marginBottom: 8 },
+  daysRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 14 },
+  dayChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: BRAND.colors.border,
+  },
+  dayChipActive: { backgroundColor: BRAND.colors.navy, borderColor: BRAND.colors.navy },
+  dayText: { fontSize: 12, fontWeight: '700', color: BRAND.colors.navy },
+  switchRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  switchLbl: { fontSize: 13, fontWeight: '600', color: BRAND.colors.navy, flex: 1 },
+  deptList: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
+  deptPill: {
+    backgroundColor: BRAND.colors.background,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  deptPillText: { fontSize: 12, fontWeight: '700', color: BRAND.colors.navy },
+});
