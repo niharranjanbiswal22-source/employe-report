@@ -14,8 +14,10 @@ import {
   CheckCircle2,
   CreditCard,
   ExternalLink,
+  MessageCircle,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { Card, PrimaryButton, StatusBadge } from '@/components/UI';
@@ -26,6 +28,7 @@ import {
   openRazorpayPaymentLink,
   openRazorpayWebCheckout,
 } from '@/lib/razorpay';
+import { DEFAULT_SUPPORT_WHATSAPP, openWhatsAppSupport } from '@/lib/support';
 import { supabase } from '@/lib/supabase';
 import {
   CompanySubscription,
@@ -47,6 +50,7 @@ export default function CompanyAdminSubscriptionScreen() {
   const [subscription, setSubscription] = useState<CompanySubscription | null>(null);
   const [transactions, setTransactions] = useState<PaymentTransaction[]>([]);
   const [employeeCount, setEmployeeCount] = useState(0);
+  const [firstMonthEligible, setFirstMonthEligible] = useState(false);
 
   const loadBilling = useCallback(async () => {
     if (!profile?.company_id) return;
@@ -67,6 +71,7 @@ export default function CompanyAdminSubscriptionScreen() {
         return;
       }
       setGateway(data.gateway as PaymentGatewayPublicConfig);
+      setFirstMonthEligible(Boolean(data.first_month_eligible));
       setPlans((data.plans ?? []) as SubscriptionPlan[]);
       setSubscription((data.subscription ?? null) as CompanySubscription | null);
       setTransactions((data.transactions ?? []) as PaymentTransaction[]);
@@ -251,6 +256,21 @@ export default function CompanyAdminSubscriptionScreen() {
         </View>
       </Card>
 
+      {/* First Month ₹1 Intro Offer Banner */}
+      {firstMonthEligible && (
+        <View style={styles.introBanner}>
+          <Sparkles size={18} color="#047857" />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.introTitle}>
+              First Month Offer: Only {formatPlanPrice(gateway?.intro_first_month_price ?? 1, currency)}!
+            </Text>
+            <Text style={styles.introSub}>
+              Start any Monthly plan today for just {formatPlanPrice(gateway?.intro_first_month_price ?? 1, currency)} for the first 30 days. Regular plan rate applies from Month 2.
+            </Text>
+          </View>
+        </View>
+      )}
+
       {/* Billing Cycle Switch */}
       <View style={styles.cycleToggle}>
         {(['monthly', 'yearly'] as const).map((cycle) => {
@@ -271,8 +291,11 @@ export default function CompanyAdminSubscriptionScreen() {
 
       {/* Upgrade Plans */}
       {paidPlans.map((plan) => {
-        const price =
+        const regularPrice =
           billingCycle === 'yearly' ? Number(plan.price_yearly) : Number(plan.price_monthly);
+        const introPrice = Number(gateway?.intro_first_month_price ?? 1);
+        const hasIntro = firstMonthEligible && billingCycle === 'monthly' && introPrice >= 1;
+        const effectivePrice = hasIntro ? introPrice : regularPrice;
         const isCurrent =
           subscription?.plan_name === plan.plan_code && subscription?.status === 'active';
         const features = Array.isArray(plan.features) ? plan.features : [];
@@ -284,8 +307,15 @@ export default function CompanyAdminSubscriptionScreen() {
                 <Text style={styles.planDesc}>{plan.description}</Text>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
-                <Text style={styles.priceText}>{formatPlanPrice(price, currency)}</Text>
-                <Text style={styles.periodText}>/{billingCycle === 'yearly' ? 'year' : 'month'}</Text>
+                {hasIntro && (
+                  <Text style={styles.strikePrice}>
+                    {formatPlanPrice(regularPrice, currency)}
+                  </Text>
+                )}
+                <Text style={styles.priceText}>{formatPlanPrice(effectivePrice, currency)}</Text>
+                <Text style={styles.periodText}>
+                  {hasIntro ? '/first month' : `/${billingCycle === 'yearly' ? 'year' : 'month'}`}
+                </Text>
               </View>
             </View>
 
@@ -308,9 +338,11 @@ export default function CompanyAdminSubscriptionScreen() {
 
             <PrimaryButton
               title={
-                isCurrent
-                  ? `Renew ${plan.plan_name} (${formatPlanPrice(price, currency)})`
-                  : `Pay & Upgrade (${formatPlanPrice(price, currency)})`
+                hasIntro
+                  ? `Start 1st Month for ${formatPlanPrice(effectivePrice, currency)}`
+                  : isCurrent
+                    ? `Renew ${plan.plan_name} (${formatPlanPrice(effectivePrice, currency)})`
+                    : `Pay & Upgrade (${formatPlanPrice(effectivePrice, currency)})`
               }
               icon={<CreditCard size={16} color="#FFFFFF" />}
               loading={busyPlan === plan.plan_code}
@@ -371,6 +403,30 @@ export default function CompanyAdminSubscriptionScreen() {
             </View>
           ))
         )}
+      </Card>
+
+      {/* WhatsApp Direct Billing Support */}
+      <Card style={styles.planCard}>
+        <Text style={styles.planName}>Need Billing Help?</Text>
+        <Text style={[styles.planDesc, { marginBottom: 10 }]}>
+          Message support directly on WhatsApp ({gateway?.support_whatsapp || DEFAULT_SUPPORT_WHATSAPP}) for plan queries or payment assistance.
+        </Text>
+        <PrimaryButton
+          title={`WhatsApp Support (${gateway?.support_whatsapp || DEFAULT_SUPPORT_WHATSAPP})`}
+          variant="success"
+          icon={<MessageCircle size={16} color="#FFFFFF" />}
+          onPress={() =>
+            openWhatsAppSupport({
+              phone: gateway?.support_whatsapp || DEFAULT_SUPPORT_WHATSAPP,
+              name: profile?.full_name,
+              email: profile?.email,
+              role: 'Company Admin',
+              companyName: profile?.companies?.company_name,
+              companyCode: profile?.companies?.company_code,
+              subject: 'Subscription & Razorpay billing assistance',
+            })
+          }
+        />
       </Card>
     </ScrollView>
   );
@@ -464,4 +520,23 @@ const styles = StyleSheet.create({
     borderColor: BRAND.colors.border,
   },
   txBtnText: { fontSize: 11, fontWeight: '700', color: '#FFFFFF' },
+  introBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
+  },
+  introTitle: { fontSize: 13, fontWeight: '800', color: '#065F46' },
+  introSub: { fontSize: 11, color: '#047857', marginTop: 2 },
+  strikePrice: {
+    fontSize: 12,
+    color: '#94A3B8',
+    textDecorationLine: 'line-through',
+    fontWeight: '600',
+  },
 });

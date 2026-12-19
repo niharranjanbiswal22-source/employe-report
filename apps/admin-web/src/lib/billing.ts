@@ -1,4 +1,4 @@
-import { PaymentTransaction } from '../types/database';
+import { Company, PaymentTransaction, Profile, Subscription } from '../types/database';
 
 export function formatCurrencyAmount(amount: number, currency = 'INR'): string {
   const cur = (currency || 'INR').toUpperCase();
@@ -32,4 +32,60 @@ export function summarizeTransactions(transactions: PaymentTransaction[]) {
     pendingCount,
     refundedCount,
   };
+}
+
+export interface CompanyPaymentSummaryRow {
+  company: Company;
+  admin: Profile | null;
+  subscription: Subscription | null;
+  paymentState: 'paid' | 'pending' | 'unpaid';
+  paidCount: number;
+  totalPaid: number;
+  lastPaidTx: PaymentTransaction | null;
+  lastAttemptTx: PaymentTransaction | null;
+  usedIntroOffer: boolean;
+}
+
+export function buildCompanyPaymentRows(
+  companies: Company[],
+  subscriptions: Subscription[],
+  transactions: PaymentTransaction[],
+  adminByCompany: Map<string, Profile>
+): CompanyPaymentSummaryRow[] {
+  const subMap = new Map<string, Subscription>();
+  for (const s of subscriptions) {
+    if (!subMap.has(s.company_id)) subMap.set(s.company_id, s);
+  }
+
+  const txByCompany = new Map<string, PaymentTransaction[]>();
+  for (const tx of transactions) {
+    const arr = txByCompany.get(tx.company_id) ?? [];
+    arr.push(tx);
+    txByCompany.set(tx.company_id, arr);
+  }
+
+  return companies.map((company) => {
+    const list = txByCompany.get(company.id) ?? [];
+    const paidTxs = list.filter((t) => t.status === 'paid');
+    const pendingTxs = list.filter((t) => t.status === 'created' || t.status === 'pending');
+    const totalPaid = paidTxs.reduce((sum, t) => sum + Number(t.amount_display || 0), 0);
+    const usedIntroOffer = paidTxs.some(
+      (t) => Boolean((t.notes as Record<string, unknown> | undefined)?.intro_first_month_offer)
+    );
+
+    const paymentState: 'paid' | 'pending' | 'unpaid' =
+      paidTxs.length > 0 ? 'paid' : pendingTxs.length > 0 ? 'pending' : 'unpaid';
+
+    return {
+      company,
+      admin: adminByCompany.get(company.id) ?? null,
+      subscription: subMap.get(company.id) ?? null,
+      paymentState,
+      paidCount: paidTxs.length,
+      totalPaid,
+      lastPaidTx: paidTxs[0] ?? null,
+      lastAttemptTx: list[0] ?? null,
+      usedIntroOffer,
+    };
+  });
 }

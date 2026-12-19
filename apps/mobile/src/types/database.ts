@@ -226,6 +226,9 @@ export interface PaymentGatewayPublicConfig {
   key_id: string;
   gateway_mode: string;
   secret_configured?: boolean;
+  intro_first_month_enabled?: boolean;
+  intro_first_month_price?: number;
+  support_whatsapp?: string;
 }
 
 export interface PaymentTransaction {

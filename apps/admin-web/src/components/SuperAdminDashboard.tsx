@@ -45,7 +45,7 @@ import {
   SubscriptionPlan,
   SupportRequest,
 } from '../types/database';
-import { formatCurrencyAmount, summarizeTransactions } from '../lib/billing';
+import { buildCompanyPaymentRows, formatCurrencyAmount, summarizeTransactions } from '../lib/billing';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CompanyDetailsModal } from './CompanyDetailsModal';
 
@@ -90,7 +90,11 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
     key_id: '',
     gateway_mode: 'live',
     secret_configured: false,
+    intro_first_month_enabled: true,
+    intro_first_month_price: 1,
+    support_whatsapp: '9556637112',
   });
+  const [paymentFilter, setPaymentFilter] = useState<'all' | 'paid' | 'unpaid'>('all');
   const [savingGateway, setSavingGateway] = useState(false);
   const [txBusyId, setTxBusyId] = useState<string | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
@@ -391,6 +395,9 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           allowSelfServe: gatewayConfig.allow_self_serve,
           currency: gatewayConfig.currency,
           keyId: gatewayConfig.key_id,
+          introFirstMonthEnabled: gatewayConfig.intro_first_month_enabled ?? true,
+          introFirstMonthPrice: gatewayConfig.intro_first_month_price ?? 1,
+          supportWhatsapp: gatewayConfig.support_whatsapp || '9556637112',
         },
       });
       if (error || data?.error) {
@@ -837,6 +844,27 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           {activeNav === 'subscriptions' && (() => {
             const txSummary = summarizeTransactions(transactions);
             const curSymbol = gatewayConfig.currency === 'USD' ? '$' : '₹';
+            const companyPaymentRows = buildCompanyPaymentRows(
+              companies,
+              subscriptions,
+              transactions,
+              adminByCompany
+            );
+            const paidCompaniesCount = companyPaymentRows.filter((r) => r.paymentState === 'paid').length;
+            const unpaidCompaniesCount = companyPaymentRows.filter((r) => r.paymentState !== 'paid').length;
+            const filteredPaymentRows = companyPaymentRows.filter((r) => {
+              if (paymentFilter === 'paid' && r.paymentState !== 'paid') return false;
+              if (paymentFilter === 'unpaid' && r.paymentState === 'paid') return false;
+              const q = searchTerm.trim().toLowerCase();
+              if (!q) return true;
+              return (
+                r.company.company_name.toLowerCase().includes(q) ||
+                (r.company.company_code ?? '').toLowerCase().includes(q) ||
+                (r.admin?.full_name ?? '').toLowerCase().includes(q) ||
+                (r.admin?.email ?? '').toLowerCase().includes(q) ||
+                (r.lastPaidTx?.razorpay_payment_id ?? '').toLowerCase().includes(q)
+              );
+            });
             return (
               <div className="space-y-6">
                 {/* Razorpay Gateway Master Controls */}
@@ -917,6 +945,57 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                           setGatewayConfig((prev) => ({ ...prev, key_id: e.target.value }))
                         }
                         placeholder="rzp_live_..."
+                        className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="mt-3 grid gap-4 md:grid-cols-3">
+                    <label className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 text-xs font-semibold text-[#102B50]">
+                      <span>First Month Intro Offer (₹1)</span>
+                      <input
+                        type="checkbox"
+                        checked={gatewayConfig.intro_first_month_enabled ?? true}
+                        onChange={(e) =>
+                          setGatewayConfig((prev) => ({
+                            ...prev,
+                            intro_first_month_enabled: e.target.checked,
+                          }))
+                        }
+                        className="h-4 w-4 accent-[#16A34A]"
+                      />
+                    </label>
+                    <label className="block text-xs">
+                      <span className="font-semibold text-slate-600">
+                        First Month Intro Price ({curSymbol})
+                      </span>
+                      <input
+                        type="number"
+                        min={1}
+                        value={gatewayConfig.intro_first_month_price ?? 1}
+                        onChange={(e) =>
+                          setGatewayConfig((prev) => ({
+                            ...prev,
+                            intro_first_month_price: Number(e.target.value),
+                          }))
+                        }
+                        className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+                      />
+                    </label>
+                    <label className="block text-xs">
+                      <span className="font-semibold text-slate-600">
+                        User Support WhatsApp Number
+                      </span>
+                      <input
+                        type="text"
+                        value={gatewayConfig.support_whatsapp ?? '9556637112'}
+                        onChange={(e) =>
+                          setGatewayConfig((prev) => ({
+                            ...prev,
+                            support_whatsapp: e.target.value,
+                          }))
+                        }
+                        placeholder="9556637112"
                         className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs"
                       />
                     </label>
@@ -1047,6 +1126,163 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                       </button>
                     </div>
                   ))}
+                </div>
+
+                {/* Company Payment Status: Paid vs Not Paid Yet */}
+                <div className="rounded-2xl bg-white p-5 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#102B50]">
+                        Company Payment Tracker (Kisne Payment Kiya / Kisne Nahi)
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        Track paid companies, unpaid companies, admin contacts, Razorpay Payment IDs, and first-month ₹1 usage.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setPaymentFilter('all')}
+                        className={`rounded-xl px-3 py-1.5 font-semibold ${
+                          paymentFilter === 'all'
+                            ? 'bg-[#102B50] text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        All ({companyPaymentRows.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentFilter('paid')}
+                        className={`rounded-xl px-3 py-1.5 font-semibold ${
+                          paymentFilter === 'paid'
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                        }`}
+                      >
+                        Paid ({paidCompaniesCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentFilter('unpaid')}
+                        className={`rounded-xl px-3 py-1.5 font-semibold ${
+                          paymentFilter === 'unpaid'
+                            ? 'bg-red-600 text-white'
+                            : 'bg-red-50 text-red-700 hover:bg-red-100'
+                        }`}
+                      >
+                        Not Paid Yet ({unpaidCompaniesCount})
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-slate-100 uppercase text-slate-500">
+                        <tr>
+                          <th className="py-2 pr-3">Company</th>
+                          <th className="py-2 pr-3">Admin Details</th>
+                          <th className="py-2 pr-3">Current Plan</th>
+                          <th className="py-2 pr-3">Payment Status</th>
+                          <th className="py-2 pr-3">Payment Details</th>
+                          <th className="py-2 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredPaymentRows.map((row) => (
+                          <tr key={row.company.id}>
+                            <td className="py-3 pr-3">
+                              <div className="font-semibold text-[#102B50]">
+                                {row.company.company_name}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {row.company.company_code ?? 'Pending Code'} • {row.company.city}
+                              </div>
+                            </td>
+                            <td className="py-3 pr-3">
+                              <div className="font-medium text-slate-800">
+                                {row.admin?.full_name ?? '—'}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {row.admin?.email ?? row.company.company_email}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {row.admin?.phone ?? row.company.company_phone}
+                              </div>
+                            </td>
+                            <td className="py-3 pr-3">
+                              <div className="font-semibold text-[#102B50]">
+                                {row.subscription?.plan_name ?? 'FREE_TRIAL'}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                Valid till {row.subscription?.end_date ?? '—'}
+                              </div>
+                            </td>
+                            <td className="py-3 pr-3">
+                              <span
+                                className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                                  row.paymentState === 'paid'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : row.paymentState === 'pending'
+                                      ? 'bg-amber-50 text-amber-700'
+                                      : 'bg-red-50 text-red-700'
+                                }`}
+                              >
+                                {row.paymentState === 'paid'
+                                  ? `PAID (${row.paidCount})`
+                                  : row.paymentState === 'pending'
+                                    ? 'PAYMENT PENDING'
+                                    : 'NOT PAID YET'}
+                              </span>
+                            </td>
+                            <td className="py-3 pr-3">
+                              {row.lastPaidTx ? (
+                                <div>
+                                  <div className="font-bold text-emerald-700">
+                                    Total: {formatCurrencyAmount(row.totalPaid, row.lastPaidTx.currency)}
+                                    {row.usedIntroOffer && (
+                                      <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#2563EB]">
+                                        1st Month ₹1
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[11px] text-slate-600">
+                                    Last: {formatCurrencyAmount(row.lastPaidTx.amount_display, row.lastPaidTx.currency)} on{' '}
+                                    {new Date(row.lastPaidTx.paid_at || row.lastPaidTx.created_at).toLocaleDateString()}
+                                  </div>
+                                  <div className="font-mono text-[10px] text-slate-500">
+                                    {row.lastPaidTx.razorpay_payment_id || row.lastPaidTx.razorpay_order_id || row.lastPaidTx.receipt}
+                                  </div>
+                                </div>
+                              ) : row.lastAttemptTx ? (
+                                <div>
+                                  <div className="font-semibold text-amber-700">
+                                    Attempted {formatCurrencyAmount(row.lastAttemptTx.amount_display, row.lastAttemptTx.currency)} ({row.lastAttemptTx.status})
+                                  </div>
+                                  <div className="font-mono text-[10px] text-slate-500">
+                                    {row.lastAttemptTx.razorpay_order_id || row.lastAttemptTx.razorpay_payment_link_id || row.lastAttemptTx.receipt}
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="text-slate-400">
+                                  No payment yet (Eligible for ₹{gatewayConfig.intro_first_month_price ?? 1} 1st month)
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedCompany(row.company)}
+                                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-[#102B50] hover:bg-slate-50"
+                              >
+                                View Details
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
 
                 {/* Company Subscriptions */}

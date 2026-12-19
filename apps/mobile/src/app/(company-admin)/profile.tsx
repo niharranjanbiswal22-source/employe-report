@@ -2,12 +2,17 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { CreditCard } from 'lucide-react-native';
+import { CreditCard, MessageCircle } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { Card, FieldInput, PrimaryButton } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
 import { showAlert } from '@/lib/alert';
 import { uploadCompanyLogo } from '@/lib/storage';
+import {
+  DEFAULT_SUPPORT_WHATSAPP,
+  fetchSupportWhatsappNumber,
+  openWhatsAppSupport,
+} from '@/lib/support';
 import { supabase } from '@/lib/supabase';
 import { Department } from '@/types/database';
 
@@ -48,7 +53,12 @@ export default function CompanyAdminProfileSettingsScreen() {
   const [holidayDate, setHolidayDate] = useState('');
   const [holidayName, setHolidayName] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [supportWhatsapp, setSupportWhatsapp] = useState(DEFAULT_SUPPORT_WHATSAPP);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetchSupportWhatsappNumber().then(setSupportWhatsapp);
+  }, []);
 
   const loadDepartments = useCallback(async () => {
     if (!profile?.company_id) return;
@@ -336,6 +346,28 @@ export default function CompanyAdminProfileSettingsScreen() {
           secureTextEntry
         />
         <PrimaryButton title="Update Password" variant="navy" onPress={handleChangePassword} />
+      </Card>
+
+      <Card style={styles.section}>
+        <Text style={styles.heading}>User Support (WhatsApp)</Text>
+        <Text style={styles.label}>
+          Need assistance with setup, reports, or billing? Tap to chat on WhatsApp ({supportWhatsapp}).
+        </Text>
+        <PrimaryButton
+          title={`WhatsApp Support (${supportWhatsapp})`}
+          variant="success"
+          icon={<MessageCircle size={16} color="#FFFFFF" />}
+          onPress={() =>
+            openWhatsAppSupport({
+              phone: supportWhatsapp,
+              name: profile?.full_name,
+              email: profile?.email,
+              role: 'Company Admin',
+              companyName: company?.company_name,
+              companyCode: company?.company_code,
+            })
+          }
+        />
       </Card>
 
       <PrimaryButton title="Logout" variant="danger" onPress={signOut} />

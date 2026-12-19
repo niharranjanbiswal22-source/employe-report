@@ -23,12 +23,18 @@ import {
   HelpCircle,
   Info,
   Lock,
+  MessageCircle,
   Settings,
   X,
 } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { Card, FieldInput, PrimaryButton } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
+import {
+  DEFAULT_SUPPORT_WHATSAPP,
+  fetchSupportWhatsappNumber,
+  openWhatsAppSupport,
+} from '@/lib/support';
 import { supabase } from '@/lib/supabase';
 
 export default function EmployeeProfileScreen() {
@@ -47,8 +53,13 @@ export default function EmployeeProfileScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [supportSubject, setSupportSubject] = useState('');
   const [supportMsg, setSupportMsg] = useState('');
+  const [supportWhatsapp, setSupportWhatsapp] = useState(DEFAULT_SUPPORT_WHATSAPP);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetchSupportWhatsappNumber().then(setSupportWhatsapp);
+  }, []);
 
   useEffect(() => {
     if (!profile?.avatar_url) {
@@ -319,22 +330,48 @@ export default function EmployeeProfileScreen() {
           )}
 
           {activeModal === 'support' && (
-            <Card>
-              <FieldInput
-                label="Subject"
-                value={supportSubject}
-                onChangeText={setSupportSubject}
-                placeholder="Describe your issue..."
-              />
-              <FieldInput
-                label="Message"
-                value={supportMsg}
-                onChangeText={setSupportMsg}
-                multiline
-                numberOfLines={4}
-              />
-              <PrimaryButton title="Submit Request" loading={busy} onPress={handleSendSupport} />
-            </Card>
+            <View style={{ gap: 14 }}>
+              <Card>
+                <Text style={styles.aboutHeading}>Instant WhatsApp Support</Text>
+                <Text style={[styles.aboutText, { marginBottom: 12 }]}>
+                  Need quick help? Tap below to message our support team directly on WhatsApp (+91 {supportWhatsapp}).
+                </Text>
+                <PrimaryButton
+                  title={`Message on WhatsApp (${supportWhatsapp})`}
+                  variant="success"
+                  icon={<MessageCircle size={16} color="#FFFFFF" />}
+                  onPress={() =>
+                    openWhatsAppSupport({
+                      phone: supportWhatsapp,
+                      name: profile?.full_name,
+                      email: profile?.email,
+                      role: 'Employee',
+                      companyName: profile?.companies?.company_name,
+                      companyCode: profile?.companies?.company_code,
+                      subject: supportSubject.trim() || supportMsg.trim() || undefined,
+                    })
+                  }
+                />
+              </Card>
+
+              <Card>
+                <Text style={styles.aboutHeading}>Or Submit Support Ticket</Text>
+                <FieldInput
+                  label="Subject"
+                  value={supportSubject}
+                  onChangeText={setSupportSubject}
+                  placeholder="Describe your issue..."
+                />
+                <FieldInput
+                  label="Message"
+                  value={supportMsg}
+                  onChangeText={setSupportMsg}
+                  multiline
+                  numberOfLines={4}
+                />
+                <PrimaryButton title="Submit Request" loading={busy} onPress={handleSendSupport} />
+              </Card>
+            </View>
           )}
         </ScrollView>
       </Modal>

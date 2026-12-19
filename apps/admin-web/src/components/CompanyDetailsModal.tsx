@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { X, Building2, Users, FileText, CreditCard, Globe, Phone, Mail, MapPin, Link2, Banknote, Copy } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { Company, Profile, Subscription } from '../types/database';
+import { Company, PaymentTransaction, Profile, Subscription } from '../types/database';
+import { formatCurrencyAmount } from '../lib/billing';
 
 interface CompanyDetailsModalProps {
   company: Company | null;
@@ -28,13 +29,14 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
   const [paymentLinkUrl, setPaymentLinkUrl] = useState<string | null>(null);
   const [billingNotice, setBillingNotice] = useState<string | null>(null);
   const [billingBusy, setBillingBusy] = useState(false);
+  const [companyTxs, setCompanyTxs] = useState<PaymentTransaction[]>([]);
 
   useEffect(() => {
     if (!company) return;
     let active = true;
 
     (async () => {
-      const [{ data: memData }, { count: rptCount }, { data: subData }] = await Promise.all([
+      const [{ data: memData }, { count: rptCount }, { data: subData }, { data: txData }] = await Promise.all([
         supabase
           .from('profiles')
           .select('*')
@@ -51,11 +53,18 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle(),
+        supabase
+          .from('payment_transactions')
+          .select('*')
+          .eq('company_id', company.id)
+          .order('created_at', { ascending: false })
+          .limit(25),
       ]);
 
       if (!active) return;
       setMembers((memData ?? []) as Profile[]);
       setReportCount(rptCount ?? 0);
+      setCompanyTxs((txData ?? []) as PaymentTransaction[]);
       if (subData) {
         setSubscription(subData as Subscription);
         setPlanName(subData.plan_name);
@@ -323,6 +332,51 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
               </button>
             </div>
           )}
+        </div>
+
+        <div className="mt-5">
+          <h3 className="text-sm font-bold text-[#102B50]">
+            Payment Status & Transaction History ({companyTxs.filter((t) => t.status === 'paid').length} Paid)
+          </h3>
+          <div className="mt-2 max-h-44 overflow-y-auto rounded-2xl border border-slate-100">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500">
+                <tr>
+                  <th className="px-3 py-2">Date</th>
+                  <th className="px-3 py-2">Plan</th>
+                  <th className="px-3 py-2">Amount</th>
+                  <th className="px-3 py-2">Payment / Order Ref</th>
+                  <th className="px-3 py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {companyTxs.map((tx) => (
+                  <tr key={tx.id}>
+                    <td className="px-3 py-2 text-slate-500">
+                      {new Date(tx.created_at).toLocaleDateString()}
+                    </td>
+                    <td className="px-3 py-2 font-semibold text-[#102B50]">
+                      {tx.plan_code} ({tx.billing_cycle})
+                    </td>
+                    <td className="px-3 py-2 font-bold text-slate-800">
+                      {formatCurrencyAmount(tx.amount_display, tx.currency)}
+                    </td>
+                    <td className="px-3 py-2 font-mono text-[11px] text-slate-500">
+                      {tx.razorpay_payment_id || tx.razorpay_order_id || tx.receipt}
+                    </td>
+                    <td className="px-3 py-2 font-semibold uppercase text-slate-700">{tx.status}</td>
+                  </tr>
+                ))}
+                {companyTxs.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-3 py-4 text-center text-slate-400">
+                      Not paid yet — no Razorpay or manual transactions recorded.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <div className="mt-5">

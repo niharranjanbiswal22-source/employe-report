@@ -16,6 +16,9 @@ interface GatewayConfig {
   currency: string;
   key_id: string;
   gateway_mode: string;
+  intro_first_month_enabled: boolean;
+  intro_first_month_price: number;
+  support_whatsapp: string;
 }
 
 const DEFAULT_GATEWAY_CONFIG: GatewayConfig = {
@@ -24,6 +27,9 @@ const DEFAULT_GATEWAY_CONFIG: GatewayConfig = {
   currency: 'INR',
   key_id: Deno.env.get('RAZORPAY_KEY_ID') ?? '',
   gateway_mode: 'live',
+  intro_first_month_enabled: true,
+  intro_first_month_price: 1,
+  support_whatsapp: '9556637112',
 };
 
 async function getGatewayConfig(serviceClient: ServiceClient): Promise<GatewayConfig> {
@@ -40,6 +46,11 @@ async function getGatewayConfig(serviceClient: ServiceClient): Promise<GatewayCo
     currency: (raw.currency || DEFAULT_GATEWAY_CONFIG.currency).toUpperCase(),
     key_id: raw.key_id || Deno.env.get('RAZORPAY_KEY_ID') || '',
     gateway_mode: raw.gateway_mode || DEFAULT_GATEWAY_CONFIG.gateway_mode,
+    intro_first_month_enabled:
+      raw.intro_first_month_enabled ?? DEFAULT_GATEWAY_CONFIG.intro_first_month_enabled,
+    intro_first_month_price:
+      Number(raw.intro_first_month_price ?? DEFAULT_GATEWAY_CONFIG.intro_first_month_price) || 1,
+    support_whatsapp: String(raw.support_whatsapp || DEFAULT_GATEWAY_CONFIG.support_whatsapp),
   };
 }
 
@@ -308,7 +319,7 @@ Deno.serve(async (req) => {
         plansQuery = plansQuery.eq('is_active', true);
       }
 
-      const [{ data: plans }, subRes, txRes] = await Promise.all([
+      const [{ data: plans }, subRes, txRes, paidCountRes] = await Promise.all([
         plansQuery,
         targetCompanyId
           ? serviceClient
@@ -325,19 +336,31 @@ Deno.serve(async (req) => {
               .select('*, companies(company_name, company_code)')
               .eq('company_id', targetCompanyId)
               .order('created_at', { ascending: false })
-              .limit(50)
+              .limit(100)
           : serviceClient
               .from('payment_transactions')
               .select('*, companies(company_name, company_code)')
               .order('created_at', { ascending: false })
-              .limit(100),
+              .limit(500),
+        targetCompanyId
+          ? serviceClient
+              .from('payment_transactions')
+              .select('id', { count: 'exact', head: true })
+              .eq('company_id', targetCompanyId)
+              .eq('status', 'paid')
+          : Promise.resolve({ count: 0 }),
       ]);
+
+      const firstMonthEligible = Boolean(
+        targetCompanyId && gateway.intro_first_month_enabled && (paidCountRes.count ?? 0) === 0
+      );
 
       return jsonResponse({
         gateway: {
           ...gateway,
           secret_configured: Boolean(keySecret),
         },
+        first_month_eligible: firstMonthEligible,
         plans: plans ?? [],
         subscription: subRes.data ?? null,
         transactions: txRes.data ?? [],
@@ -368,7 +391,7 @@ Deno.serve(async (req) => {
       const billingCycle = sanitizeText(body.billingCycle, 20) === 'yearly' ? 'yearly' : 'monthly';
       const mode = sanitizeText(body.mode, 30) === 'payment_link' ? 'payment_link' : 'checkout';
 
-      const [{ data: company }, { data: plan }] = await Promise.all([
+      const [{ data: company }, { data: plan }, { count: paidCount }] = await Promise.all([
         serviceClient.from('companies').select('*').eq('id', targetCompanyId).single(),
         serviceClient
           .from('subscription_plans')
@@ -376,6 +399,11 @@ Deno.serve(async (req) => {
           .eq('plan_code', planCode)
           .eq('is_active', true)
           .single(),
+        serviceClient
+          .from('payment_transactions')
+          .select('id', { count: 'exact', head: true })
+          .eq('company_id', targetCompanyId)
+          .eq('status', 'paid'),
       ]);
 
       if (!company) return jsonResponse({ error: 'Company not found' }, 404);
@@ -386,8 +414,16 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: 'Selected paid plan is not available.' }, 400);
       }
 
-      const unitPrice =
+      const regularPrice =
         billingCycle === 'yearly' ? Number(plan.price_yearly) : Number(plan.price_monthly);
+      const introOfferApplied =
+        gateway.intro_first_month_enabled &&
+        billingCycle === 'monthly' &&
+        (paidCount ?? 0) === 0 &&
+        Number(gateway.intro_first_month_price) >= 1;
+      const unitPrice = introOfferApplied
+        ? Number(gateway.intro_first_month_price)
+        : regularPrice;
       const amountPaise = Math.round(unitPrice * 100);
       if (!Number.isFinite(amountPaise) || amountPaise < 100) {
         return jsonResponse({ error: 'Plan price must be at least 1.00 to process payment.' }, 400);
@@ -402,7 +438,9 @@ Deno.serve(async (req) => {
           currency: gateway.currency,
           accept_partial: false,
           reference_id: receipt,
-          description: `EMPLOYE REPORT - ${plan.plan_name} (${billingCycle}) for ${company.company_name}`,
+          description: introOfferApplied
+            ? `EMPLOYE REPORT - ${plan.plan_name} (First Month ${gateway.currency} ${unitPrice} Offer) for ${company.company_name}`
+            : `EMPLOYE REPORT - ${plan.plan_name} (${billingCycle}) for ${company.company_name}`,
           customer: {
             name: company.company_name,
             email: caller.role === 'super_admin' ? company.company_email : caller.email,
@@ -417,6 +455,7 @@ Deno.serve(async (req) => {
             company_name: company.company_name,
             plan_code: plan.plan_code,
             billing_cycle: billingCycle,
+            intro_first_month_offer: introOfferApplied ? 'true' : 'false',
           },
         };
 
@@ -439,7 +478,11 @@ Deno.serve(async (req) => {
             razorpay_payment_link_url: shortUrl,
             status: 'created',
             receipt,
-            notes: { requested_by_role: caller.role },
+            notes: {
+              requested_by_role: caller.role,
+              intro_first_month_offer: introOfferApplied,
+              regular_price: regularPrice,
+            },
           })
           .select('*')
           .single();
@@ -470,7 +513,7 @@ Deno.serve(async (req) => {
           action: 'RAZORPAY_PAYMENT_LINK_CREATED',
           entity_type: 'payment_transaction',
           entity_id: txRow.id,
-          details: { plan_code: plan.plan_code, billing_cycle: billingCycle, amount: unitPrice, link_id: linkId },
+          details: { plan_code: plan.plan_code, billing_cycle: billingCycle, amount: unitPrice, link_id: linkId, intro_offer: introOfferApplied },
         });
 
         return jsonResponse({
@@ -481,6 +524,7 @@ Deno.serve(async (req) => {
           amountPaise,
           amountDisplay: unitPrice,
           currency: gateway.currency,
+          introOfferApplied,
         });
       }
 
@@ -495,6 +539,7 @@ Deno.serve(async (req) => {
           plan_code: plan.plan_code,
           billing_cycle: billingCycle,
           initiated_by: caller.id,
+          intro_first_month_offer: introOfferApplied ? 'true' : 'false',
         },
       };
 
@@ -515,7 +560,11 @@ Deno.serve(async (req) => {
           razorpay_order_id: orderId,
           status: 'created',
           receipt,
-          notes: { requested_by_role: caller.role },
+          notes: {
+            requested_by_role: caller.role,
+            intro_first_month_offer: introOfferApplied,
+            regular_price: regularPrice,
+          },
         })
         .select('*')
         .single();
@@ -529,6 +578,7 @@ Deno.serve(async (req) => {
         amountPaise,
         amountDisplay: unitPrice,
         currency: gateway.currency,
+        introOfferApplied,
         transactionId: txRow.id,
         companyName: company.company_name,
         planName: plan.plan_name,
@@ -666,6 +716,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'update_gateway_settings') {
+      const nextWhatsapp = sanitizeText(body.supportWhatsapp, 20) || gateway.support_whatsapp || '9556637112';
       const nextConfig: GatewayConfig = {
         enabled: Boolean(body.enabled),
         allow_self_serve: Boolean(body.allowSelfServe),
@@ -674,15 +725,33 @@ Deno.serve(async (req) => {
         gateway_mode: (sanitizeText(body.keyId, 100) || gateway.key_id).startsWith('rzp_test_')
           ? 'test'
           : 'live',
+        intro_first_month_enabled:
+          body.introFirstMonthEnabled !== undefined
+            ? Boolean(body.introFirstMonthEnabled)
+            : gateway.intro_first_month_enabled,
+        intro_first_month_price:
+          body.introFirstMonthPrice !== undefined
+            ? Math.max(1, Number(body.introFirstMonthPrice) || 1)
+            : gateway.intro_first_month_price,
+        support_whatsapp: nextWhatsapp,
       };
 
-      await serviceClient.from('platform_settings').upsert(
-        {
-          setting_key: 'razorpay_config',
-          setting_value: nextConfig,
-        },
-        { onConflict: 'setting_key' }
-      );
+      await Promise.all([
+        serviceClient.from('platform_settings').upsert(
+          {
+            setting_key: 'razorpay_config',
+            setting_value: nextConfig,
+          },
+          { onConflict: 'setting_key' }
+        ),
+        serviceClient.from('platform_settings').upsert(
+          {
+            setting_key: 'support_contact',
+            setting_value: { whatsapp: nextWhatsapp, label: 'EMPLOYE REPORT Support' },
+          },
+          { onConflict: 'setting_key' }
+        ),
+      ]);
 
       await writeAuditLog(serviceClient, {
         user_id: caller.id,

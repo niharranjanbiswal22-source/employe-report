@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Clock, MailCheck, ShieldAlert } from 'lucide-react-native';
+import { Clock, MailCheck, MessageCircle, ShieldAlert } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { Card, PrimaryButton } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
+import { DEFAULT_SUPPORT_WHATSAPP, openWhatsAppSupport } from '@/lib/support';
 
 export default function PendingOrRestrictedScreen() {
   const { gateStatus, gateMessage, user, profile, refreshProfile, resendVerificationEmail, signOut } =
@@ -77,6 +78,26 @@ export default function PendingOrRestrictedScreen() {
             variant="navy"
             loading={busy}
             onPress={handleCheckAgain}
+            style={{ marginTop: 12 }}
+          />
+        )}
+
+        {!isSuperAdminOnMobile && (
+          <PrimaryButton
+            title={`WhatsApp Support (${DEFAULT_SUPPORT_WHATSAPP})`}
+            variant="success"
+            icon={<MessageCircle size={16} color="#FFFFFF" />}
+            onPress={() =>
+              openWhatsAppSupport({
+                phone: DEFAULT_SUPPORT_WHATSAPP,
+                name: profile?.full_name,
+                email: profile?.email ?? user?.email,
+                role: profile?.role ?? 'User',
+                companyName: profile?.companies?.company_name,
+                companyCode: profile?.companies?.company_code,
+                subject: 'Account approval / support request',
+              })
+            }
             style={{ marginTop: 12 }}
           />
         )}
