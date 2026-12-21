@@ -14,25 +14,57 @@ const ALLOWED_CONTENT_TYPES = new Set([
   'image/webp',
 ]);
 
-interface R2Config {
-  accountId: string;
+interface ObjectStorageConfig {
+  host: string;
+  region: string;
   bucket: string;
   accessKeyId: string;
   secretAccessKey: string;
+  providerLabel: string;
   configured: boolean;
 }
 
-function getR2Config(): R2Config {
+function getStorageConfig(): ObjectStorageConfig {
+  const customEndpoint = (Deno.env.get('S3_ENDPOINT') ?? '')
+    .trim()
+    .replace(/^https?:\/\//, '')
+    .replace(/\/+$/, '');
   const accountId = (Deno.env.get('R2_ACCOUNT_ID') ?? '').trim();
-  const bucket = (Deno.env.get('R2_BUCKET_NAME') ?? '').trim();
-  const accessKeyId = (Deno.env.get('R2_ACCESS_KEY_ID') ?? '').trim();
-  const secretAccessKey = (Deno.env.get('R2_SECRET_ACCESS_KEY') ?? '').trim();
+
+  const host = customEndpoint || (accountId ? `${accountId}.r2.cloudflarestorage.com` : '');
+  const inferredRegion = customEndpoint.startsWith('s3.')
+    ? customEndpoint.split('.')[1] || 'us-east-1'
+    : 'auto';
+  const region = (Deno.env.get('S3_REGION') ?? '').trim() || inferredRegion;
+
+  const bucket = (Deno.env.get('S3_BUCKET_NAME') ?? Deno.env.get('R2_BUCKET_NAME') ?? '').trim();
+  const accessKeyId = (
+    Deno.env.get('S3_ACCESS_KEY_ID') ??
+    Deno.env.get('R2_ACCESS_KEY_ID') ??
+    ''
+  ).trim();
+  const secretAccessKey = (
+    Deno.env.get('S3_SECRET_ACCESS_KEY') ??
+    Deno.env.get('R2_SECRET_ACCESS_KEY') ??
+    ''
+  ).trim();
+
+  const providerLabel = host.includes('backblazeb2.com')
+    ? 'backblaze_b2'
+    : host.includes('r2.cloudflarestorage.com')
+      ? 'cloudflare_r2'
+      : host
+        ? 's3_compatible'
+        : 'supabase_storage';
+
   return {
-    accountId,
+    host,
+    region,
     bucket,
     accessKeyId,
     secretAccessKey,
-    configured: Boolean(accountId && bucket && accessKeyId && secretAccessKey),
+    providerLabel,
+    configured: Boolean(host && region && bucket && accessKeyId && secretAccessKey),
   };
 }
 
@@ -75,14 +107,14 @@ async function sha256Hex(data: string): Promise<string> {
 }
 
 async function createPresignedR2Url(params: {
-  cfg: R2Config;
+  cfg: ObjectStorageConfig;
   method: 'GET' | 'PUT' | 'DELETE';
   objectKey: string;
   expiresSeconds: number;
 }): Promise<string> {
   const { cfg, method, objectKey, expiresSeconds } = params;
-  const host = `${cfg.accountId}.r2.cloudflarestorage.com`;
-  const region = 'auto';
+  const host = cfg.host;
+  const region = cfg.region;
   const service = 's3';
 
   const now = new Date();
@@ -155,7 +187,7 @@ Deno.serve(async (req) => {
   }
 
   const { profile: caller } = authResult;
-  const cfg = getR2Config();
+  const cfg = getStorageConfig();
 
   try {
     const body = await req.json();
@@ -164,7 +196,7 @@ Deno.serve(async (req) => {
     if (action === 'status') {
       return jsonResponse({
         configured: cfg.configured,
-        provider: cfg.configured ? 'cloudflare_r2' : 'supabase_storage',
+        provider: cfg.configured ? cfg.providerLabel : 'supabase_storage',
       });
     }
 
