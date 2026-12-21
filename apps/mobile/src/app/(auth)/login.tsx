@@ -238,7 +238,7 @@ export default function LoginScreen() {
               ? superAdminMode
                 ? 'Sign in with Super Admin credentials'
                 : 'Sign in to your account'
-              : 'Sign in with EmailJS OTP'}
+              : 'Sign in with Email OTP'}
           </Text>
 
           {authError ? (
@@ -424,7 +424,7 @@ export default function LoginScreen() {
                     <ActivityIndicator color="#FFFFFF" />
                   ) : (
                     <View style={styles.loginBtnInner}>
-                      <Text style={styles.loginBtnText}>Send EmailJS OTP</Text>
+                      <Text style={styles.loginBtnText}>Send OTP</Text>
                       <ArrowRight size={17} color="#FFFFFF" />
                     </View>
                   )}

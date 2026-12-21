@@ -102,7 +102,7 @@ export default function ForgotPasswordScreen() {
       <Card>
         <Text style={styles.heading}>Reset Your Password</Text>
         <Text style={styles.sub}>
-          Verify via 6-digit EmailJS OTP or receive a secure recovery link.
+          Verify via 6-digit email OTP or receive a secure recovery link.
         </Text>
 
         <View style={styles.tabs}>
@@ -114,7 +114,7 @@ export default function ForgotPasswordScreen() {
             style={[styles.tab, method === 'otp' && styles.tabActive]}
           >
             <Text style={[styles.tabText, method === 'otp' && { color: '#FFF' }]}>
-              EmailJS 6-Digit OTP
+              6-Digit Email OTP
             </Text>
           </Pressable>
           <Pressable
@@ -158,7 +158,7 @@ export default function ForgotPasswordScreen() {
             />
             {!otpSent ? (
               <PrimaryButton
-                title="Send 6-Digit OTP via EmailJS"
+                title="Send 6-Digit OTP"
                 loading={loading}
                 onPress={handleSendOtp}
               />

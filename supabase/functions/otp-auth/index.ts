@@ -186,7 +186,7 @@ Deno.serve(async (req) => {
         message:
           purpose === 'forgot_password'
             ? 'If this email is registered, a 6-digit OTP has been sent.'
-            : 'A 6-digit login OTP has been sent to your email via EmailJS.',
+            : 'A 6-digit login OTP has been sent to your email.',
       });
     }
 

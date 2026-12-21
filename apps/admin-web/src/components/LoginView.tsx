@@ -91,7 +91,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         return;
       }
       setOtpSent(true);
-      setNotice(data?.message ?? '6-digit OTP sent via EmailJS.');
+      setNotice(data?.message ?? '6-digit OTP sent to your email.');
     } finally {
       setLoading(false);
     }
@@ -359,7 +359,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 onClick={() => handleSendOtp('login')}
                 className="w-full rounded-xl bg-[#2563EB] py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
               >
-                {loading ? 'Sending OTP...' : 'Send 6-Digit OTP via EmailJS'}
+                {loading ? 'Sending OTP...' : 'Send 6-Digit OTP'}
               </button>
             ) : (
               <>
@@ -387,7 +387,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         {mode === 'forgot_otp' && (
           <form onSubmit={handleVerifyOtpResetPassword} className="mt-6 space-y-4">
             <p className="text-xs text-slate-600">
-              Reset your Super Admin password via a 6-digit EmailJS OTP.
+              Reset your Super Admin password via a 6-digit email OTP.
             </p>
             <input
               type="email"
@@ -404,7 +404,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 onClick={() => handleSendOtp('forgot_password')}
                 className="w-full rounded-xl bg-[#2563EB] py-3 text-sm font-semibold text-white hover:bg-blue-700"
               >
-                {loading ? 'Sending...' : 'Send Reset OTP via EmailJS'}
+                {loading ? 'Sending...' : 'Send Reset OTP'}
               </button>
             ) : (
               <>
