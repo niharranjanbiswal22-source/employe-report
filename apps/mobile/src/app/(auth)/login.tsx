@@ -12,7 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Link, useRouter } from 'expo-router';
+import { Href, Link, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -469,6 +469,16 @@ export default function LoginScreen() {
           </Pressable>
 
           <Text style={styles.footerTag}>Secure • Reliable • Professional</Text>
+
+          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 12, marginTop: 6 }}>
+            <Pressable onPress={() => router.push('/privacy' as Href)}>
+              <Text style={{ fontSize: 11, color: '#2563EB', fontWeight: '600' }}>Privacy Policy</Text>
+            </Pressable>
+            <Text style={{ fontSize: 11, color: '#CBD5E1' }}>•</Text>
+            <Pressable onPress={() => router.push('/terms' as Href)}>
+              <Text style={{ fontSize: 11, color: '#2563EB', fontWeight: '600' }}>Terms & Conditions</Text>
+            </Pressable>
+          </View>
 
           {/* Subtle small Super Admin login trigger at bottom */}
           <Pressable

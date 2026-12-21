@@ -7,11 +7,6 @@
     "icon": "./assets/images/icon.png",
     "scheme": "employereport",
     "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/images/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#102B50"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.employereport.app",

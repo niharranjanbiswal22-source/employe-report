@@ -36,6 +36,11 @@ function RootNavigator() {
     const inCompanyAdmin = segs[0] === '(company-admin)';
     const inSuperAdmin = segs[0] === '(super-admin)';
     const inReport = segs[0] === 'report';
+    const inPublicDoc = segs[0] === 'privacy' || segs[0] === 'terms';
+
+    if (inPublicDoc) {
+      return;
+    }
 
     if (gateStatus === 'recovery') {
       router.replace('/(auth)/reset-password');
@@ -93,6 +98,26 @@ function RootNavigator() {
             options={{
               headerShown: true,
               title: 'Report Details',
+              headerStyle: { backgroundColor: '#0E2954' },
+              headerTintColor: '#FFFFFF',
+              headerTitleStyle: { fontWeight: '700' },
+            }}
+          />
+          <Stack.Screen
+            name="privacy"
+            options={{
+              headerShown: true,
+              title: 'Privacy Policy',
+              headerStyle: { backgroundColor: '#0E2954' },
+              headerTintColor: '#FFFFFF',
+              headerTitleStyle: { fontWeight: '700' },
+            }}
+          />
+          <Stack.Screen
+            name="terms"
+            options={{
+              headerShown: true,
+              title: 'Terms & Conditions',
               headerStyle: { backgroundColor: '#0E2954' },
               headerTintColor: '#FFFFFF',
               headerTitleStyle: { fontWeight: '700' },
