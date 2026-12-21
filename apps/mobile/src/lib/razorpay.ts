@@ -7,6 +7,15 @@ export interface RazorpaySuccessPayload {
   razorpay_signature: string;
 }
 
+export class RazorpayCheckoutError extends Error {
+  razorpayPaymentId?: string;
+  constructor(message: string, razorpayPaymentId?: string) {
+    super(message);
+    this.name = 'RazorpayCheckoutError';
+    this.razorpayPaymentId = razorpayPaymentId;
+  }
+}
+
 export function formatPlanPrice(amount: number, currency = 'INR'): string {
   const cur = (currency || 'INR').toUpperCase();
   const symbol = cur === 'INR' ? '₹' : cur === 'USD' ? '$' : `${cur} `;
@@ -65,6 +74,7 @@ export async function openRazorpayWebCheckout(params: {
   }
 
   return new Promise((resolve, reject) => {
+    let settled = false;
     const RazorpayCtor = win.Razorpay!;
     const instance = new RazorpayCtor({
       key: params.keyId,
@@ -76,18 +86,31 @@ export async function openRazorpayWebCheckout(params: {
       prefill: params.prefill,
       theme: { color: '#102B50' },
       handler: (response: RazorpaySuccessPayload) => {
+        if (settled) return;
+        settled = true;
         resolve(response);
       },
       modal: {
         ondismiss: () => {
+          if (settled) return;
+          settled = true;
           reject(new Error('Payment window closed before completing payment.'));
         },
       },
     });
 
     instance.on('payment.failed', (resp: unknown) => {
-      const errObj = resp as { error?: { description?: string } };
-      reject(new Error(errObj?.error?.description || 'Payment failed in Razorpay checkout.'));
+      if (settled) return;
+      settled = true;
+      const errObj = resp as {
+        error?: { description?: string; reason?: string; metadata?: { payment_id?: string } };
+      };
+      const desc =
+        errObj?.error?.description ||
+        errObj?.error?.reason ||
+        'Payment failed in Razorpay checkout.';
+      const paymentId = errObj?.error?.metadata?.payment_id;
+      reject(new RazorpayCheckoutError(desc, paymentId));
     });
 
     instance.open();
@@ -95,5 +118,9 @@ export async function openRazorpayWebCheckout(params: {
 }
 
 export async function openRazorpayPaymentLink(url: string): Promise<void> {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
   await WebBrowser.openBrowserAsync(url);
 }

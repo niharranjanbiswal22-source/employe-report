@@ -29,7 +29,7 @@ export const companyRegisterSchema = z
 
 export const employeeRegisterSchema = z
   .object({
-    companyCode: z.string().trim().min(3, 'Enter your Company Code'),
+    companyName: z.string().trim().min(2, 'Enter your Company Name'),
     fullName: z.string().trim().min(2, 'Full name is required'),
     email: z.string().trim().email('Valid email address is required'),
     phone: z.string().trim().min(7, 'Valid mobile number is required'),

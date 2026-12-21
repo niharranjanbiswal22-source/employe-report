@@ -282,6 +282,104 @@ async function activateSubscriptionFromTransaction(
   return { alreadyPaid: false, subscription: updatedSub };
 }
 
+interface TxRecord {
+  id: string;
+  company_id: string;
+  plan_code: string;
+  billing_cycle: string;
+  status: string;
+  amount_paise: number;
+  amount_display: number;
+  currency: string;
+  provider: string;
+  razorpay_order_id?: string | null;
+  razorpay_payment_link_id?: string | null;
+}
+
+async function syncTransactionWithRazorpay(
+  serviceClient: ServiceClient,
+  tx: TxRecord,
+  gateway: GatewayConfig,
+  keySecret: string,
+  actorProfileId: string
+): Promise<{ synced: boolean; status: string; subscription?: unknown; error?: string }> {
+  if (tx.status === 'paid') {
+    return { synced: true, status: 'paid' };
+  }
+
+  if (tx.razorpay_payment_link_id) {
+    const linkData = await razorpayRequest(
+      `/payment_links/${tx.razorpay_payment_link_id}`,
+      'GET',
+      gateway.key_id,
+      keySecret
+    );
+    const linkStatus = String(linkData.status || '');
+    if (linkStatus === 'paid') {
+      const paymentsArr = (linkData.payments as { payment_id?: string }[] | undefined) ?? [];
+      const result = await activateSubscriptionFromTransaction(serviceClient, tx, {
+        paymentId: paymentsArr[0]?.payment_id ?? null,
+        actorProfileId,
+      });
+      return { synced: true, status: 'paid', subscription: result.subscription };
+    }
+    if (linkStatus === 'cancelled' || linkStatus === 'expired') {
+      const mapped = linkStatus === 'cancelled' ? 'cancelled' : 'failed';
+      await serviceClient
+        .from('payment_transactions')
+        .update({ status: mapped, failure_reason: `Razorpay Payment Link ${linkStatus}` })
+        .eq('id', tx.id);
+      return { synced: true, status: mapped };
+    }
+    return { synced: true, status: linkStatus || tx.status };
+  }
+
+  if (tx.razorpay_order_id) {
+    const orderPayments = await razorpayRequest(
+      `/orders/${tx.razorpay_order_id}/payments`,
+      'GET',
+      gateway.key_id,
+      keySecret
+    );
+    const items = (orderPayments.items as Record<string, unknown>[] | undefined) ?? [];
+    const captured = items.find((p) => p.status === 'captured' || p.status === 'authorized');
+    if (captured) {
+      const payId = String(captured.id || '');
+      if (captured.status === 'authorized') {
+        await razorpayRequest(`/payments/${payId}/capture`, 'POST', gateway.key_id, keySecret, {
+          amount: tx.amount_paise,
+          currency: tx.currency,
+        });
+      }
+      const result = await activateSubscriptionFromTransaction(serviceClient, tx, {
+        paymentId: payId,
+        actorProfileId,
+      });
+      return { synced: true, status: 'paid', subscription: result.subscription };
+    }
+
+    const latestFailed = items.find((p) => p.status === 'failed');
+    if (latestFailed) {
+      const reason = String(
+        latestFailed.error_description || latestFailed.error_reason || 'Payment failed at Razorpay.'
+      );
+      await serviceClient
+        .from('payment_transactions')
+        .update({
+          status: 'failed',
+          razorpay_payment_id: String(latestFailed.id || ''),
+          failure_reason: reason,
+        })
+        .eq('id', tx.id);
+      return { synced: true, status: 'failed', error: reason };
+    }
+
+    return { synced: true, status: String(items[0]?.status || tx.status) };
+  }
+
+  return { synced: false, status: tx.status };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -319,7 +417,7 @@ Deno.serve(async (req) => {
         plansQuery = plansQuery.eq('is_active', true);
       }
 
-      const [{ data: plans }, subRes, txRes, paidCountRes] = await Promise.all([
+      const [{ data: plans }, subResRaw, txResRaw, paidCountRes] = await Promise.all([
         plansQuery,
         targetCompanyId
           ? serviceClient
@@ -351,8 +449,63 @@ Deno.serve(async (req) => {
           : Promise.resolve({ count: 0 }),
       ]);
 
+      let transactionsList = (txResRaw.data ?? []) as TxRecord[];
+      let currentSub = subResRaw.data ?? null;
+      let paidCountVal = paidCountRes.count ?? 0;
+
+      // Auto-reconcile recent pending/created orders/links for this company so completed UPI payments never stay stuck
+      if (targetCompanyId && keySecret && gateway.key_id) {
+        const openTxs = transactionsList
+          .filter((t) => (t.status === 'created' || t.status === 'pending') && t.provider !== 'manual')
+          .slice(0, 5);
+        if (openTxs.length > 0) {
+          let anyUpdated = false;
+          for (const openTx of openTxs) {
+            try {
+              const sRes = await syncTransactionWithRazorpay(
+                serviceClient,
+                openTx,
+                gateway,
+                keySecret,
+                caller.id
+              );
+              if (sRes.status === 'paid' || sRes.status === 'failed' || sRes.status === 'cancelled') {
+                anyUpdated = true;
+              }
+            } catch {
+              // ignore transient sync lookup error during overview read
+            }
+          }
+          if (anyUpdated) {
+            const [refSub, refTx, refPaid] = await Promise.all([
+              serviceClient
+                .from('subscriptions')
+                .select('*')
+                .eq('company_id', targetCompanyId)
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle(),
+              serviceClient
+                .from('payment_transactions')
+                .select('*, companies(company_name, company_code)')
+                .eq('company_id', targetCompanyId)
+                .order('created_at', { ascending: false })
+                .limit(100),
+              serviceClient
+                .from('payment_transactions')
+                .select('id', { count: 'exact', head: true })
+                .eq('company_id', targetCompanyId)
+                .eq('status', 'paid'),
+            ]);
+            currentSub = refSub.data ?? currentSub;
+            transactionsList = (refTx.data ?? transactionsList) as TxRecord[];
+            paidCountVal = refPaid.count ?? paidCountVal;
+          }
+        }
+      }
+
       const firstMonthEligible = Boolean(
-        targetCompanyId && gateway.intro_first_month_enabled && (paidCountRes.count ?? 0) === 0
+        targetCompanyId && gateway.intro_first_month_enabled && paidCountVal === 0
       );
 
       return jsonResponse({
@@ -362,8 +515,8 @@ Deno.serve(async (req) => {
         },
         first_month_eligible: firstMonthEligible,
         plans: plans ?? [],
-        subscription: subRes.data ?? null,
-        transactions: txRes.data ?? [],
+        subscription: currentSub,
+        transactions: transactionsList,
       });
     }
 
@@ -433,6 +586,7 @@ Deno.serve(async (req) => {
 
       if (mode === 'payment_link') {
         const contactDigits = (company.company_phone || '').replace(/[^\d+]/g, '');
+        const callbackUrl = sanitizeText(body.callbackUrl, 300);
         const linkPayload: Record<string, unknown> = {
           amount: amountPaise,
           currency: gateway.currency,
@@ -450,6 +604,9 @@ Deno.serve(async (req) => {
             sms: false,
             email: true,
           },
+          ...(callbackUrl
+            ? { callback_url: callbackUrl, callback_method: 'get' }
+            : {}),
           notes: {
             company_id: targetCompanyId,
             company_name: company.company_name,
@@ -709,6 +866,63 @@ Deno.serve(async (req) => {
     }
 
     // =========================================================================
+    // 3B. MARK PAYMENT FAILED & SYNC STATUS (Company Admin & Super Admin)
+    // =========================================================================
+    if (action === 'mark_payment_failed') {
+      const transactionId = sanitizeText(body.transactionId, 60);
+      const razorpayPaymentId = sanitizeText(body.razorpayPaymentId, 120) || null;
+      const reason = sanitizeText(body.reason, 400) || 'Payment failed or blocked at Razorpay.';
+
+      const { data: tx } = await serviceClient
+        .from('payment_transactions')
+        .select('*')
+        .eq('id', transactionId)
+        .single();
+
+      if (!tx) return jsonResponse({ error: 'Transaction not found' }, 404);
+      if (caller.role !== 'super_admin' && tx.company_id !== caller.company_id) {
+        return jsonResponse({ error: 'Forbidden' }, 403);
+      }
+      if (tx.status === 'paid') {
+        return jsonResponse({ success: true, status: 'paid' });
+      }
+
+      await serviceClient
+        .from('payment_transactions')
+        .update({
+          status: 'failed',
+          razorpay_payment_id: razorpayPaymentId ?? tx.razorpay_payment_id,
+          failure_reason: reason,
+        })
+        .eq('id', tx.id);
+
+      return jsonResponse({ success: true, status: 'failed', reason });
+    }
+
+    if (action === 'sync_transaction_status') {
+      const transactionId = sanitizeText(body.transactionId, 60);
+      const { data: tx } = await serviceClient
+        .from('payment_transactions')
+        .select('*')
+        .eq('id', transactionId)
+        .single();
+
+      if (!tx) return jsonResponse({ error: 'Transaction not found' }, 404);
+      if (caller.role !== 'super_admin' && tx.company_id !== caller.company_id) {
+        return jsonResponse({ error: 'Forbidden' }, 403);
+      }
+
+      const syncRes = await syncTransactionWithRazorpay(
+        serviceClient,
+        tx as TxRecord,
+        gateway,
+        keySecret,
+        caller.id
+      );
+      return jsonResponse(syncRes);
+    }
+
+    // =========================================================================
     // 4. SUPER ADMIN EXCLUSIVE GATEWAY & BILLING CONTROLS
     // =========================================================================
     if (caller.role !== 'super_admin') {
@@ -846,65 +1060,6 @@ Deno.serve(async (req) => {
       });
 
       return jsonResponse({ success: true, transactionId: txRow.id, ...result });
-    }
-
-    if (action === 'sync_transaction_status') {
-      const transactionId = sanitizeText(body.transactionId, 60);
-      const { data: tx } = await serviceClient
-        .from('payment_transactions')
-        .select('*')
-        .eq('id', transactionId)
-        .single();
-
-      if (!tx) return jsonResponse({ error: 'Transaction not found' }, 404);
-      if (tx.status === 'paid') return jsonResponse({ synced: true, status: 'paid' });
-
-      if (tx.razorpay_payment_link_id) {
-        const linkData = await razorpayRequest(
-          `/payment_links/${tx.razorpay_payment_link_id}`,
-          'GET',
-          gateway.key_id,
-          keySecret
-        );
-        const linkStatus = String(linkData.status || '');
-        if (linkStatus === 'paid') {
-          const paymentsArr = (linkData.payments as { payment_id?: string }[] | undefined) ?? [];
-          const result = await activateSubscriptionFromTransaction(serviceClient, tx, {
-            paymentId: paymentsArr[0]?.payment_id ?? null,
-            actorProfileId: caller.id,
-          });
-          return jsonResponse({ synced: true, status: 'paid', ...result });
-        }
-        return jsonResponse({ synced: true, status: linkStatus || tx.status });
-      }
-
-      if (tx.razorpay_order_id) {
-        const orderPayments = await razorpayRequest(
-          `/orders/${tx.razorpay_order_id}/payments`,
-          'GET',
-          gateway.key_id,
-          keySecret
-        );
-        const items = (orderPayments.items as Record<string, unknown>[] | undefined) ?? [];
-        const captured = items.find((p) => p.status === 'captured' || p.status === 'authorized');
-        if (captured) {
-          const payId = String(captured.id || '');
-          if (captured.status === 'authorized') {
-            await razorpayRequest(`/payments/${payId}/capture`, 'POST', gateway.key_id, keySecret, {
-              amount: tx.amount_paise,
-              currency: tx.currency,
-            });
-          }
-          const result = await activateSubscriptionFromTransaction(serviceClient, tx, {
-            paymentId: payId,
-            actorProfileId: caller.id,
-          });
-          return jsonResponse({ synced: true, status: 'paid', ...result });
-        }
-        return jsonResponse({ synced: true, status: items[0]?.status || tx.status });
-      }
-
-      return jsonResponse({ synced: false, status: tx.status });
     }
 
     if (action === 'refund_payment') {

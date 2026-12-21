@@ -10,7 +10,7 @@ import { employeeRegisterSchema, getPasswordStrength } from '@/lib/validation';
 import { getAuthRedirectUrl, supabase } from '@/lib/supabase';
 
 type EmployeeRegForm = {
-  companyCode: string;
+  companyName: string;
   fullName: string;
   email: string;
   phone: string;
@@ -22,15 +22,24 @@ type EmployeeRegForm = {
   acceptTerms: boolean;
 };
 
+interface CompanyMatchOption {
+  company_id: string;
+  company_name: string;
+  company_code: string;
+  city?: string;
+  state?: string;
+}
+
 export default function RegisterEmployeeScreen() {
   const router = useRouter();
-  const [verifyingCode, setVerifyingCode] = useState(false);
+  const [verifyingCompany, setVerifyingCompany] = useState(false);
   const [verifiedCompany, setVerifiedCompany] = useState<{
     company_name: string;
     company_code: string;
     departments: { id: string; department_name: string }[];
   } | null>(null);
-  const [codeError, setCodeError] = useState<string | null>(null);
+  const [matchingOptions, setMatchingOptions] = useState<CompanyMatchOption[]>([]);
+  const [companyLookupError, setCompanyLookupError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
@@ -44,7 +53,7 @@ export default function RegisterEmployeeScreen() {
   } = useForm<EmployeeRegForm>({
     resolver: zodResolver(employeeRegisterSchema),
     defaultValues: {
-      companyCode: '',
+      companyName: '',
       fullName: '',
       email: '',
       phone: '',
@@ -57,29 +66,40 @@ export default function RegisterEmployeeScreen() {
     },
   });
 
-  const codeVal = watch('companyCode');
+  const companyNameVal = watch('companyName');
   const deptVal = watch('departmentId');
   const pwdVal = watch('password');
   const strength = getPasswordStrength(pwdVal || '');
 
-  const handleVerifyCompanyCode = async () => {
-    setCodeError(null);
+  const runCompanyLookup = async (queryText: string) => {
+    setCompanyLookupError(null);
     setVerifiedCompany(null);
-    const cleaned = codeVal.trim().toUpperCase();
-    if (!cleaned) {
-      setCodeError('Enter a Company Code first.');
+    setMatchingOptions([]);
+    const cleaned = queryText.trim();
+    if (cleaned.length < 2) {
+      setCompanyLookupError('Enter your Company Name first.');
       return;
     }
 
-    setVerifyingCode(true);
+    setVerifyingCompany(true);
     try {
-      const { data, error } = await supabase.rpc('verify_company_code', {
-        p_company_code: cleaned,
+      const { data, error } = await supabase.rpc('verify_company_lookup', {
+        p_query: cleaned,
       });
-      if (error || !data?.valid) {
-        setCodeError(data?.reason ?? error?.message ?? 'Invalid Company Code.');
+      if (error) {
+        setCompanyLookupError(error.message ?? 'Unable to verify Company Name.');
         return;
       }
+      if (data?.multiple && Array.isArray(data.matches)) {
+        setMatchingOptions(data.matches as CompanyMatchOption[]);
+        setCompanyLookupError(data.reason ?? 'Multiple companies matched. Tap your company below.');
+        return;
+      }
+      if (!data?.valid) {
+        setCompanyLookupError(data?.reason ?? 'Company Name not found.');
+        return;
+      }
+      setValue('companyName', data.company_name);
       setVerifiedCompany({
         company_name: data.company_name,
         company_code: data.company_code,
@@ -89,14 +109,16 @@ export default function RegisterEmployeeScreen() {
         setValue('departmentId', data.departments[0].id);
       }
     } finally {
-      setVerifyingCode(false);
+      setVerifyingCompany(false);
     }
   };
+
+  const handleVerifyCompanyName = () => runCompanyLookup(companyNameVal);
 
   const onSubmit = async (values: EmployeeRegForm) => {
     setErrorMsg(null);
     if (!verifiedCompany) {
-      setErrorMsg('Please verify your Company Code first.');
+      setErrorMsg('Please verify your Company Name first.');
       return;
     }
 
@@ -105,6 +127,7 @@ export default function RegisterEmployeeScreen() {
       const { data, error } = await supabase.functions.invoke('employee-register', {
         body: {
           ...values,
+          companyName: verifiedCompany.company_name,
           companyCode: verifiedCompany.company_code,
           redirectTo: getAuthRedirectUrl('/login'),
         },
@@ -142,7 +165,7 @@ export default function RegisterEmployeeScreen() {
     <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
       <Card>
         <Text style={styles.heading}>Join Your Company Workspace</Text>
-        <Text style={styles.sub}>Enter your Company Code (e.g., SMC001) to verify your organization.</Text>
+        <Text style={styles.sub}>Enter your Company Name to verify your organization.</Text>
 
         {errorMsg ? (
           <View style={styles.errBox}>
@@ -154,37 +177,59 @@ export default function RegisterEmployeeScreen() {
           <View style={{ flex: 1 }}>
             <Controller
               control={control}
-              name="companyCode"
+              name="companyName"
               render={({ field: { onChange, value } }) => (
                 <FieldInput
-                  label="Company Code *"
+                  label="Company Name *"
                   value={value}
                   onChangeText={(t) => {
-                    onChange(t.toUpperCase());
+                    onChange(t);
                     setVerifiedCompany(null);
+                    setMatchingOptions([]);
+                    setCompanyLookupError(null);
                   }}
-                  autoCapitalize="characters"
-                  placeholder="SMC001"
-                  error={errors.companyCode?.message ?? codeError ?? undefined}
+                  autoCapitalize="words"
+                  placeholder="Strongmate Chemicals Pvt. Ltd."
+                  error={errors.companyName?.message ?? companyLookupError ?? undefined}
                 />
               )}
             />
           </View>
           <PrimaryButton
-            title={verifyingCode ? '...' : 'Verify'}
-            onPress={handleVerifyCompanyCode}
-            loading={verifyingCode}
+            title={verifyingCompany ? '...' : 'Verify'}
+            onPress={handleVerifyCompanyName}
+            loading={verifyingCompany}
             icon={<Search size={16} color="#FFF" />}
             style={styles.verifyBtn}
           />
         </View>
+
+        {matchingOptions.length > 0 ? (
+          <View style={{ marginBottom: 14 }}>
+            <Text style={styles.deptLabel}>Select Matching Company</Text>
+            <View style={styles.deptWrap}>
+              {matchingOptions.map((m) => (
+                <Pressable
+                  key={m.company_id}
+                  onPress={() => runCompanyLookup(m.company_name)}
+                  style={styles.deptChip}
+                >
+                  <Text style={styles.deptChipText}>
+                    {m.company_name}
+                    {m.city ? ` (${m.city})` : ''}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
 
         {verifiedCompany ? (
           <View style={styles.verifiedBanner}>
             <CheckCircle2 size={18} color={BRAND.colors.success} />
             <View style={{ flex: 1 }}>
               <Text style={styles.verifiedTitle}>{verifiedCompany.company_name}</Text>
-              <Text style={styles.verifiedSub}>Code {verifiedCompany.company_code} verified</Text>
+              <Text style={styles.verifiedSub}>Company verified</Text>
             </View>
           </View>
         ) : null}

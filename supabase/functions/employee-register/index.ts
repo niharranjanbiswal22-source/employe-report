@@ -23,6 +23,7 @@ Deno.serve(async (req) => {
     const body = await req.json();
 
     const companyCode = sanitizeText(body.companyCode, 30).toUpperCase();
+    const companyName = sanitizeText(body.companyName, 160);
     const fullName = sanitizeText(body.fullName, 120);
     const email = sanitizeText(body.email, 255).toLowerCase();
     const phone = sanitizeText(body.phone, 30);
@@ -33,7 +34,7 @@ Deno.serve(async (req) => {
     const acceptTerms = Boolean(body.acceptTerms);
     const redirectTo = sanitizeText(body.redirectTo, 255) || 'employereport://auth/callback';
 
-    if (!companyCode || !fullName || !email || !phone || !designation) {
+    if ((!companyName && !companyCode) || !fullName || !email || !phone || !designation) {
       return jsonResponse({ error: 'All required employee fields must be filled.' }, 400);
     }
     if (password.length < 8) {
@@ -43,15 +44,19 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'You must accept the Terms and Conditions.' }, 400);
     }
 
-    // 1. Verify company exists and is ACTIVE
-    const { data: company, error: compErr } = await serviceClient
+    // 1. Verify company exists and is ACTIVE (by Company Name or optional Company Code)
+    let companyQuery = serviceClient
       .from('companies')
-      .select('id, company_name, status, auto_approve_employees')
-      .eq('company_code', companyCode)
-      .maybeSingle();
+      .select('id, company_name, status, auto_approve_employees');
+    if (companyCode) {
+      companyQuery = companyQuery.eq('company_code', companyCode);
+    } else {
+      companyQuery = companyQuery.ilike('company_name', companyName);
+    }
+    const { data: company, error: compErr } = await companyQuery.maybeSingle();
 
     if (compErr || !company) {
-      return jsonResponse({ error: 'Invalid Company Code.' }, 404);
+      return jsonResponse({ error: 'Invalid Company Name.' }, 404);
     }
     if (company.status !== 'active') {
       return jsonResponse({ error: 'This company workspace is not active.' }, 403);

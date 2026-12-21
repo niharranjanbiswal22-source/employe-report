@@ -27,6 +27,7 @@ import {
   formatPlanPrice,
   openRazorpayPaymentLink,
   openRazorpayWebCheckout,
+  RazorpayCheckoutError,
 } from '@/lib/razorpay';
 import { DEFAULT_SUPPORT_WHATSAPP, openWhatsAppSupport } from '@/lib/support';
 import { supabase } from '@/lib/supabase';
@@ -87,7 +88,10 @@ export default function CompanyAdminSubscriptionScreen() {
     }, [loadBilling])
   );
 
-  const handlePayWithRazorpay = async (plan: SubscriptionPlan) => {
+  const handlePayWithRazorpay = async (
+    plan: SubscriptionPlan,
+    preferredMode?: 'checkout' | 'payment_link'
+  ) => {
     if (!gateway?.enabled) {
       showAlert('Gateway Paused', 'Online payments are currently paused by Platform Owner.');
       return;
@@ -101,8 +105,11 @@ export default function CompanyAdminSubscriptionScreen() {
     }
 
     setBusyPlan(plan.plan_code);
+    let createdTxId: string | null = null;
     try {
-      const mode = Platform.OS === 'web' ? 'checkout' : 'payment_link';
+      const mode = preferredMode ?? (Platform.OS === 'web' ? 'checkout' : 'payment_link');
+      const callbackUrl =
+        Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.href : undefined;
       const { data: orderRes, error: orderErr } = await supabase.functions.invoke(
         'razorpay-payments',
         {
@@ -111,6 +118,7 @@ export default function CompanyAdminSubscriptionScreen() {
             planCode: plan.plan_code,
             billingCycle,
             mode,
+            callbackUrl,
           },
         }
       );
@@ -119,44 +127,87 @@ export default function CompanyAdminSubscriptionScreen() {
         showAlert('Payment Init Failed', orderRes?.error ?? orderErr?.message ?? 'Could not create order');
         return;
       }
+      createdTxId = orderRes.transactionId ?? null;
 
       if (orderRes.mode === 'checkout') {
-        const payRes = await openRazorpayWebCheckout({
-          keyId: orderRes.keyId,
-          orderId: orderRes.orderId,
-          amountPaise: orderRes.amountPaise,
-          currency: orderRes.currency,
-          companyName: orderRes.companyName,
-          description: `${orderRes.planName} (${billingCycle})`,
-          prefill: orderRes.prefill,
-        });
+        try {
+          const payRes = await openRazorpayWebCheckout({
+            keyId: orderRes.keyId,
+            orderId: orderRes.orderId,
+            amountPaise: orderRes.amountPaise,
+            currency: orderRes.currency,
+            companyName: orderRes.companyName,
+            description: `${orderRes.planName} (${billingCycle})`,
+            prefill: orderRes.prefill,
+          });
 
-        const { data: verifyRes, error: verifyErr } = await supabase.functions.invoke(
-          'razorpay-payments',
-          {
-            body: {
-              action: 'verify_payment',
-              razorpayOrderId: payRes.razorpay_order_id,
-              razorpayPaymentId: payRes.razorpay_payment_id,
-              razorpaySignature: payRes.razorpay_signature,
-            },
-          }
-        );
-        if (verifyErr || verifyRes?.error || !verifyRes?.verified) {
-          showAlert(
-            'Verification Issue',
-            verifyRes?.error ?? verifyErr?.message ?? 'Could not verify payment automatically.'
+          const { data: verifyRes, error: verifyErr } = await supabase.functions.invoke(
+            'razorpay-payments',
+            {
+              body: {
+                action: 'verify_payment',
+                razorpayOrderId: payRes.razorpay_order_id,
+                razorpayPaymentId: payRes.razorpay_payment_id,
+                razorpaySignature: payRes.razorpay_signature,
+              },
+            }
           );
-          await loadBilling();
-          return;
-        }
+          if (verifyErr || verifyRes?.error || !verifyRes?.verified) {
+            showAlert(
+              'Verification Issue',
+              verifyRes?.error ?? verifyErr?.message ?? 'Could not verify payment automatically.'
+            );
+            await loadBilling();
+            return;
+          }
 
-        await refreshProfile();
-        await loadBilling();
-        showAlert('Payment Successful', `${plan.plan_name} (${billingCycle}) is now active.`);
+          await refreshProfile();
+          await loadBilling();
+          showAlert('Payment Successful', `${plan.plan_name} (${billingCycle}) is now active.`);
+        } catch (checkoutErr) {
+          const reason =
+            checkoutErr instanceof Error ? checkoutErr.message : 'Payment cancelled or failed.';
+          const payId =
+            checkoutErr instanceof RazorpayCheckoutError
+              ? checkoutErr.razorpayPaymentId
+              : undefined;
+
+          if (createdTxId && checkoutErr instanceof RazorpayCheckoutError) {
+            await supabase.functions.invoke('razorpay-payments', {
+              body: {
+                action: 'mark_payment_failed',
+                transactionId: createdTxId,
+                razorpayPaymentId: payId,
+                reason,
+              },
+            });
+          }
+
+          // Re-check Razorpay in case UPI completed before modal dismissal
+          if (createdTxId && !(checkoutErr instanceof RazorpayCheckoutError)) {
+            const { data: syncRes } = await supabase.functions.invoke('razorpay-payments', {
+              body: { action: 'sync_transaction_status', transactionId: createdTxId },
+            });
+            if (syncRes?.status === 'paid') {
+              await refreshProfile();
+              await loadBilling();
+              showAlert('Payment Verified', `${plan.plan_name} (${billingCycle}) is now active.`);
+              return;
+            }
+          }
+
+          if (reason.toLowerCase().includes('website')) {
+            showAlert(
+              'Razorpay Domain Notice',
+              `${reason}\n\nPlease use the "Pay via Hosted Razorpay Link" button below, or add this website URL in your Razorpay Dashboard.`
+            );
+          } else {
+            showAlert('Payment Notice', reason);
+          }
+          await loadBilling();
+        }
       } else {
         await openRazorpayPaymentLink(orderRes.paymentLinkUrl);
-        // Check status right after closing mobile browser
         const { data: verifyRes } = await supabase.functions.invoke('razorpay-payments', {
           body: {
             action: 'verify_payment',
@@ -169,8 +220,8 @@ export default function CompanyAdminSubscriptionScreen() {
           showAlert('Payment Verified', `${plan.plan_name} (${billingCycle}) is now active.`);
         } else {
           showAlert(
-            'Payment Pending Check',
-            'If you completed UPI/Card payment, tap "Verify Payment" next to the transaction below.'
+            'Complete Payment & Verify',
+            'Complete the payment in the Razorpay link tab, then tap "Verify / Sync" next to the transaction below.'
           );
         }
       }
@@ -182,23 +233,23 @@ export default function CompanyAdminSubscriptionScreen() {
     }
   };
 
-  const handleVerifyLink = async (tx: PaymentTransaction) => {
-    if (!tx.razorpay_payment_link_id) return;
+  const handleVerifyTransaction = async (tx: PaymentTransaction) => {
     setVerifyingId(tx.id);
     try {
       const { data, error } = await supabase.functions.invoke('razorpay-payments', {
-        body: { action: 'verify_payment', paymentLinkId: tx.razorpay_payment_link_id },
+        body: { action: 'sync_transaction_status', transactionId: tx.id },
       });
       if (error || data?.error) {
-        showAlert('Check Failed', data?.error ?? error?.message ?? 'Could not verify payment.');
+        showAlert('Razorpay Status', data?.error ?? error?.message ?? 'Could not verify payment.');
+        await loadBilling();
         return;
       }
       await loadBilling();
-      if (data?.verified) {
+      if (data?.status === 'paid') {
         await refreshProfile();
         showAlert('Activated', `Subscription upgraded to ${tx.plan_code}.`);
       } else {
-        showAlert('Status', `Current Razorpay link status: ${String(data?.status || tx.status)}`);
+        showAlert('Status', `Current Razorpay status: ${String(data?.status || tx.status)}`);
       }
     } finally {
       setVerifyingId(null);
@@ -349,6 +400,17 @@ export default function CompanyAdminSubscriptionScreen() {
               disabled={!gateway?.enabled || !gateway?.allow_self_serve}
               onPress={() => handlePayWithRazorpay(plan)}
             />
+            {Platform.OS === 'web' && (
+              <PrimaryButton
+                title={`Pay via Hosted Razorpay Link (${formatPlanPrice(effectivePrice, currency)})`}
+                variant="outline"
+                icon={<ExternalLink size={15} color={BRAND.colors.navy} />}
+                loading={busyPlan === plan.plan_code}
+                disabled={!gateway?.enabled || !gateway?.allow_self_serve}
+                onPress={() => handlePayWithRazorpay(plan, 'payment_link')}
+                style={{ marginTop: 8 }}
+              />
+            )}
           </Card>
         );
       })}
@@ -379,23 +441,28 @@ export default function CompanyAdminSubscriptionScreen() {
                 {new Date(tx.created_at).toLocaleDateString()} •{' '}
                 {tx.razorpay_payment_id || tx.razorpay_order_id || tx.receipt}
               </Text>
-              {tx.razorpay_payment_link_url && tx.status !== 'paid' && (
+              {tx.failure_reason ? (
+                <Text style={styles.txErr}>Reason: {tx.failure_reason}</Text>
+              ) : null}
+              {tx.status !== 'paid' && tx.provider !== 'manual' && (
                 <View style={styles.txActions}>
-                  <Pressable
-                    onPress={() => openRazorpayPaymentLink(tx.razorpay_payment_link_url!)}
-                    style={styles.txBtn}
-                  >
-                    <ExternalLink size={13} color="#FFFFFF" />
-                    <Text style={styles.txBtnText}>Pay Link</Text>
-                  </Pressable>
+                  {tx.razorpay_payment_link_url ? (
+                    <Pressable
+                      onPress={() => openRazorpayPaymentLink(tx.razorpay_payment_link_url!)}
+                      style={styles.txBtn}
+                    >
+                      <ExternalLink size={13} color="#FFFFFF" />
+                      <Text style={styles.txBtnText}>Pay Link</Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     disabled={verifyingId === tx.id}
-                    onPress={() => handleVerifyLink(tx)}
+                    onPress={() => handleVerifyTransaction(tx)}
                     style={[styles.txBtn, styles.txBtnOutline]}
                   >
                     <RefreshCw size={13} color={BRAND.colors.navy} />
                     <Text style={[styles.txBtnText, { color: BRAND.colors.navy }]}>
-                      {verifyingId === tx.id ? 'Checking...' : 'Verify Payment'}
+                      {verifyingId === tx.id ? 'Checking...' : 'Verify / Sync'}
                     </Text>
                   </Pressable>
                 </View>
@@ -504,6 +571,7 @@ const styles = StyleSheet.create({
   },
   txTitle: { fontSize: 13, fontWeight: '700', color: BRAND.colors.navy },
   txSub: { fontSize: 11, color: BRAND.colors.textMuted, marginTop: 3 },
+  txErr: { fontSize: 11, color: BRAND.colors.danger, marginTop: 3, fontWeight: '600' },
   txActions: { flexDirection: 'row', gap: 8, marginTop: 8 },
   txBtn: {
     flexDirection: 'row',

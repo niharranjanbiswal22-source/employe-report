@@ -48,7 +48,7 @@ describe('Validation & Security Helpers', () => {
 
   it('rejects mismatched passwords on employee registration', () => {
     const res = employeeRegisterSchema.safeParse({
-      companyCode: 'SMC001',
+      companyName: 'Strongmate Chemicals Pvt. Ltd.',
       fullName: 'Amit Shah',
       email: 'amit@strongmatechemicals.com',
       phone: '9876543210',
