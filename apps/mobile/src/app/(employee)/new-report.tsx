@@ -51,8 +51,8 @@ import { Report, ReportTemplate } from '@/types/database';
 
 type ReportFormValues = {
   report_date: string;
-  report_title: string;
-  work_category: string;
+  report_title?: string;
+  work_category?: string;
   work_summary: string;
   work_description?: string;
   start_time?: string;
@@ -377,9 +377,13 @@ export default function NewReportScreen() {
         employee_id: profile.id,
         template_id: selectedTemplate?.id ?? null,
         client_submission_token: editingReport ? undefined : idempotencyTokenRef.current,
-        report_date: values.report_date,
-        report_title: values.report_title.trim(),
-        work_category: values.work_category.trim(),
+        report_date: values.report_date?.trim() || todayStr,
+        report_title:
+          values.report_title?.trim() ||
+          (values.customer_name?.trim()
+            ? `Visit: ${values.customer_name.trim()}`
+            : 'Daily Work Report'),
+        work_category: values.work_category?.trim() || 'Daily Work',
         work_summary: values.work_summary.trim(),
         work_description: values.work_description?.trim() || null,
         start_time: values.start_time?.trim() || null,
@@ -563,7 +567,7 @@ export default function NewReportScreen() {
         <Text style={styles.sectionHeading}>Customer Visit Details</Text>
         <View style={styles.groupCard}>
           <View style={styles.groupedField}>
-            <Text style={styles.miniLabel}>Customer Name *</Text>
+            <Text style={styles.miniLabel}>Customer Name</Text>
             <Controller
               control={control}
               name="customer_name"
@@ -637,7 +641,7 @@ export default function NewReportScreen() {
         ) : null}
 
         {/* Photos Upload Strip */}
-        <Text style={styles.sectionHeading}>Photos Upload *</Text>
+        <Text style={styles.sectionHeading}>Photos Upload</Text>
         <View style={styles.photoStrip}>
           {photos.slice(0, 3).map((p, idx) => (
             <Pressable
@@ -695,14 +699,14 @@ export default function NewReportScreen() {
               control={control}
               name="report_title"
               render={({ field: { onChange, value } }) => (
-                <FieldInput label="Report Title *" value={value} onChangeText={onChange} />
+                <FieldInput label="Report Title" value={value} onChangeText={onChange} />
               )}
             />
             <Controller
               control={control}
               name="work_category"
               render={({ field: { onChange, value } }) => (
-                <FieldInput label="Work Category *" value={value} onChangeText={onChange} />
+                <FieldInput label="Work Category" value={value} onChangeText={onChange} />
               )}
             />
             <View style={styles.row2}>

@@ -213,7 +213,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           <img
             src="/logo.png"
             alt="EMPLOYE REPORT"
-            className="h-24 w-24 rounded-2xl object-contain shadow-md"
+            className="h-20 w-20 rounded-2xl object-cover shadow-md"
           />
           <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-[#102B50]">
             EMPLOYE REPORT

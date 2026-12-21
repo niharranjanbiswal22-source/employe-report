@@ -213,11 +213,13 @@ export default function LoginScreen() {
         <View style={styles.header}>
           <View style={styles.logoRing}>
             <Image
-              source={require('@/assets/images/icon.png')}
+              source={require('@/assets/images/icon-emblem.png')}
               style={styles.logo}
-              resizeMode="contain"
+              resizeMode="cover"
             />
           </View>
+          <Text style={styles.brandNavy}>EMPLOYE</Text>
+          <Text style={styles.brandGold}>REPORT</Text>
         </View>
 
         <View style={styles.body}>
@@ -500,20 +502,20 @@ const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: '#FFFFFF' },
   scroll: { flexGrow: 1, paddingBottom: 14 },
   topBg: { position: 'absolute', top: 0, left: 0, right: 0 },
-  header: { alignItems: 'center', marginTop: 18, marginBottom: 8 },
+  header: { alignItems: 'center', marginTop: 20, marginBottom: 6 },
   logoRing: {
-    width: 108,
-    height: 108,
-    borderRadius: 24,
-    backgroundColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    backgroundColor: '#FFFFFF',
+    padding: 3,
+    overflow: 'hidden',
     shadowColor: '#102B50',
     shadowOpacity: 0.14,
     shadowRadius: 10,
     elevation: 6,
   },
-  logo: { width: '100%', height: '100%', borderRadius: 22 },
+  logo: { width: '100%', height: '100%', borderRadius: 33 },
   brandNavy: {
     marginTop: 5,
     fontSize: 19,

@@ -60,22 +60,25 @@ describe('Validation & Security Helpers', () => {
     expect(res.success).toBe(false);
   });
 
-  it('validates daily report required fields', () => {
+  it('validates daily report with only Work Summary compulsory', () => {
     expect(
       dailyReportSchema.safeParse({
         report_date: '2026-12-18',
-        report_title: 'Dealer Follow-up',
-        work_category: 'Sales',
-        work_summary: 'Visited 3 chemical dealers in Ahmedabad zone.',
+        work_summary: 'cf',
       }).success
     ).toBe(true);
 
     expect(
       dailyReportSchema.safeParse({
+        report_date: '2026-12-18',
+        work_summary: '   ',
+      }).success
+    ).toBe(false);
+
+    expect(
+      dailyReportSchema.safeParse({
         report_date: '18-12-2026',
-        report_title: 'A',
-        work_category: 'S',
-        work_summary: 'No',
+        work_summary: 'ok',
       }).success
     ).toBe(false);
   });

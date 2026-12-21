@@ -47,9 +47,9 @@ export const employeeRegisterSchema = z
 
 export const dailyReportSchema = z.object({
   report_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD date format'),
-  report_title: z.string().trim().min(3, 'Report title is required'),
-  work_category: z.string().trim().min(2, 'Work category is required'),
-  work_summary: z.string().trim().min(5, 'Summary of today’s work is required'),
+  report_title: z.string().trim().optional().default(''),
+  work_category: z.string().trim().optional().default(''),
+  work_summary: z.string().trim().min(1, 'Work Summary is required'),
   work_description: z.string().optional(),
   start_time: z.string().optional(),
   end_time: z.string().optional(),
