@@ -89,6 +89,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
     currency: 'INR',
     key_id: '',
     gateway_mode: 'live',
+    checkout_mode: 'payment_link',
     secret_configured: false,
     intro_first_month_enabled: true,
     intro_first_month_price: 1,
@@ -395,6 +396,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           allowSelfServe: gatewayConfig.allow_self_serve,
           currency: gatewayConfig.currency,
           keyId: gatewayConfig.key_id,
+          checkoutMode: gatewayConfig.checkout_mode || 'payment_link',
           introFirstMonthEnabled: gatewayConfig.intro_first_month_enabled ?? true,
           introFirstMonthPrice: gatewayConfig.intro_first_month_price ?? 1,
           supportWhatsapp: gatewayConfig.support_whatsapp || '9556637112',
@@ -950,7 +952,23 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                     </label>
                   </div>
 
-                  <div className="mt-3 grid gap-4 md:grid-cols-3">
+                  <div className="mt-3 grid gap-4 md:grid-cols-4">
+                    <label className="block text-xs">
+                      <span className="font-semibold text-slate-600">Checkout Mode</span>
+                      <select
+                        value={gatewayConfig.checkout_mode ?? 'payment_link'}
+                        onChange={(e) =>
+                          setGatewayConfig((prev) => ({
+                            ...prev,
+                            checkout_mode: e.target.value as 'payment_link' | 'checkout',
+                          }))
+                        }
+                        className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+                      >
+                        <option value="payment_link">Hosted Link (Recommended — Live Now)</option>
+                        <option value="checkout">In-App Modal (Needs Approved Domain)</option>
+                      </select>
+                    </label>
                     <label className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 text-xs font-semibold text-[#102B50]">
                       <span>First Month Intro Offer (₹1)</span>
                       <input

@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -88,6 +88,41 @@ export default function CompanyAdminSubscriptionScreen() {
     }, [loadBilling])
   );
 
+  // Auto-verify when Razorpay Hosted Payment Link redirects back to /subscription on Web
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || !profile?.company_id) return;
+    const params = new URLSearchParams(window.location.search);
+    const linkId = params.get('razorpay_payment_link_id');
+    const linkStatus = params.get('razorpay_payment_link_status');
+    if (!linkId) return;
+
+    const cleanUrl = window.location.origin + window.location.pathname;
+    window.history.replaceState({}, document.title, cleanUrl);
+
+    (async () => {
+      setVerifyingId(linkId);
+      try {
+        const { data, error } = await supabase.functions.invoke('razorpay-payments', {
+          body: { action: 'verify_payment', paymentLinkId: linkId },
+        });
+        await loadBilling();
+        if (!error && data?.verified) {
+          await refreshProfile();
+          showAlert('Payment Successful', 'Your subscription is now active.');
+        } else if (linkStatus === 'paid') {
+          showAlert('Payment Received', 'Syncing your plan status. Tap Refresh if not updated yet.');
+        } else {
+          showAlert(
+            'Payment Status',
+            `Current Razorpay link status: ${String(data?.status || linkStatus || 'pending')}`
+          );
+        }
+      } finally {
+        setVerifyingId(null);
+      }
+    })();
+  }, [profile?.company_id, loadBilling, refreshProfile]);
+
   const handlePayWithRazorpay = async (
     plan: SubscriptionPlan,
     preferredMode?: 'checkout' | 'payment_link'
@@ -107,9 +142,17 @@ export default function CompanyAdminSubscriptionScreen() {
     setBusyPlan(plan.plan_code);
     let createdTxId: string | null = null;
     try {
-      const mode = preferredMode ?? (Platform.OS === 'web' ? 'checkout' : 'payment_link');
+      const mode =
+        preferredMode ??
+        (Platform.OS === 'web'
+          ? gateway?.checkout_mode === 'checkout'
+            ? 'checkout'
+            : 'payment_link'
+          : 'payment_link');
       const callbackUrl =
-        Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.href : undefined;
+        Platform.OS === 'web' && typeof window !== 'undefined'
+          ? `${window.location.origin}${window.location.pathname}`
+          : undefined;
       const { data: orderRes, error: orderErr } = await supabase.functions.invoke(
         'razorpay-payments',
         {
@@ -208,6 +251,9 @@ export default function CompanyAdminSubscriptionScreen() {
         }
       } else {
         await openRazorpayPaymentLink(orderRes.paymentLinkUrl);
+        if (Platform.OS === 'web') {
+          return;
+        }
         const { data: verifyRes } = await supabase.functions.invoke('razorpay-payments', {
           body: {
             action: 'verify_payment',
@@ -400,9 +446,9 @@ export default function CompanyAdminSubscriptionScreen() {
               disabled={!gateway?.enabled || !gateway?.allow_self_serve}
               onPress={() => handlePayWithRazorpay(plan)}
             />
-            {Platform.OS === 'web' && (
+            {Platform.OS === 'web' && gateway?.checkout_mode === 'checkout' && (
               <PrimaryButton
-                title={`Pay via Hosted Razorpay Link (${formatPlanPrice(effectivePrice, currency)})`}
+                title={`Or Pay via Hosted Razorpay Link (${formatPlanPrice(effectivePrice, currency)})`}
                 variant="outline"
                 icon={<ExternalLink size={15} color={BRAND.colors.navy} />}
                 loading={busyPlan === plan.plan_code}

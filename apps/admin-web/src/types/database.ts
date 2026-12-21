@@ -57,6 +57,7 @@ export interface GatewayConfig {
   currency: string;
   key_id: string;
   gateway_mode: string;
+  checkout_mode?: 'payment_link' | 'checkout';
   secret_configured?: boolean;
   intro_first_month_enabled?: boolean;
   intro_first_month_price?: number;

@@ -119,7 +119,9 @@ export async function openRazorpayWebCheckout(params: {
 
 export async function openRazorpayPaymentLink(url: string): Promise<void> {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    window.open(url, '_blank', 'noopener,noreferrer');
+    // Navigate in the same tab so popup blockers never block Razorpay Hosted Checkout
+    // and callback_url returns straight back to /subscription with payment_link_id.
+    window.location.assign(url);
     return;
   }
   await WebBrowser.openBrowserAsync(url);

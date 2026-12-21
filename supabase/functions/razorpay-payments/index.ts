@@ -16,6 +16,7 @@ interface GatewayConfig {
   currency: string;
   key_id: string;
   gateway_mode: string;
+  checkout_mode: 'payment_link' | 'checkout';
   intro_first_month_enabled: boolean;
   intro_first_month_price: number;
   support_whatsapp: string;
@@ -27,6 +28,7 @@ const DEFAULT_GATEWAY_CONFIG: GatewayConfig = {
   currency: 'INR',
   key_id: Deno.env.get('RAZORPAY_KEY_ID') ?? '',
   gateway_mode: 'live',
+  checkout_mode: 'payment_link',
   intro_first_month_enabled: true,
   intro_first_month_price: 1,
   support_whatsapp: '9556637112',
@@ -46,6 +48,7 @@ async function getGatewayConfig(serviceClient: ServiceClient): Promise<GatewayCo
     currency: (raw.currency || DEFAULT_GATEWAY_CONFIG.currency).toUpperCase(),
     key_id: raw.key_id || Deno.env.get('RAZORPAY_KEY_ID') || '',
     gateway_mode: raw.gateway_mode || DEFAULT_GATEWAY_CONFIG.gateway_mode,
+    checkout_mode: raw.checkout_mode === 'checkout' ? 'checkout' : 'payment_link',
     intro_first_month_enabled:
       raw.intro_first_month_enabled ?? DEFAULT_GATEWAY_CONFIG.intro_first_month_enabled,
     intro_first_month_price:
@@ -453,8 +456,8 @@ Deno.serve(async (req) => {
       let currentSub = subResRaw.data ?? null;
       let paidCountVal = paidCountRes.count ?? 0;
 
-      // Auto-reconcile recent pending/created orders/links for this company so completed UPI payments never stay stuck
-      if (targetCompanyId && keySecret && gateway.key_id) {
+      // Auto-reconcile recent pending/created orders/links so completed/failed Razorpay payments never stay stuck
+      if (keySecret && gateway.key_id) {
         const openTxs = transactionsList
           .filter((t) => (t.status === 'created' || t.status === 'pending') && t.provider !== 'manual')
           .slice(0, 5);
@@ -478,24 +481,34 @@ Deno.serve(async (req) => {
           }
           if (anyUpdated) {
             const [refSub, refTx, refPaid] = await Promise.all([
-              serviceClient
-                .from('subscriptions')
-                .select('*')
-                .eq('company_id', targetCompanyId)
-                .order('created_at', { ascending: false })
-                .limit(1)
-                .maybeSingle(),
-              serviceClient
-                .from('payment_transactions')
-                .select('*, companies(company_name, company_code)')
-                .eq('company_id', targetCompanyId)
-                .order('created_at', { ascending: false })
-                .limit(100),
-              serviceClient
-                .from('payment_transactions')
-                .select('id', { count: 'exact', head: true })
-                .eq('company_id', targetCompanyId)
-                .eq('status', 'paid'),
+              targetCompanyId
+                ? serviceClient
+                    .from('subscriptions')
+                    .select('*')
+                    .eq('company_id', targetCompanyId)
+                    .order('created_at', { ascending: false })
+                    .limit(1)
+                    .maybeSingle()
+                : Promise.resolve({ data: null }),
+              targetCompanyId
+                ? serviceClient
+                    .from('payment_transactions')
+                    .select('*, companies(company_name, company_code)')
+                    .eq('company_id', targetCompanyId)
+                    .order('created_at', { ascending: false })
+                    .limit(100)
+                : serviceClient
+                    .from('payment_transactions')
+                    .select('*, companies(company_name, company_code)')
+                    .order('created_at', { ascending: false })
+                    .limit(500),
+              targetCompanyId
+                ? serviceClient
+                    .from('payment_transactions')
+                    .select('id', { count: 'exact', head: true })
+                    .eq('company_id', targetCompanyId)
+                    .eq('status', 'paid')
+                : Promise.resolve({ count: 0 }),
             ]);
             currentSub = refSub.data ?? currentSub;
             transactionsList = (refTx.data ?? transactionsList) as TxRecord[];
@@ -931,6 +944,12 @@ Deno.serve(async (req) => {
 
     if (action === 'update_gateway_settings') {
       const nextWhatsapp = sanitizeText(body.supportWhatsapp, 20) || gateway.support_whatsapp || '9556637112';
+      const nextCheckoutMode: 'payment_link' | 'checkout' =
+        body.checkoutMode === 'checkout'
+          ? 'checkout'
+          : body.checkoutMode === 'payment_link'
+            ? 'payment_link'
+            : gateway.checkout_mode;
       const nextConfig: GatewayConfig = {
         enabled: Boolean(body.enabled),
         allow_self_serve: Boolean(body.allowSelfServe),
@@ -939,6 +958,7 @@ Deno.serve(async (req) => {
         gateway_mode: (sanitizeText(body.keyId, 100) || gateway.key_id).startsWith('rzp_test_')
           ? 'test'
           : 'live',
+        checkout_mode: nextCheckoutMode,
         intro_first_month_enabled:
           body.introFirstMonthEnabled !== undefined
             ? Boolean(body.introFirstMonthEnabled)
