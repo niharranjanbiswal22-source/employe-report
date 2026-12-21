@@ -54,3 +54,6 @@ verify_jwt = false
 
 [functions.razorpay-payments]
 verify_jwt = true
+
+[functions.r2-storage]
+verify_jwt = true
