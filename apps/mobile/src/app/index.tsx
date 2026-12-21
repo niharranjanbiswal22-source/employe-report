@@ -44,13 +44,8 @@ export default function IndexSplashGate() {
 
       <View style={styles.centerContent}>
         <View style={styles.logoFrame}>
-          <Image source={require('@/assets/images/icon-emblem.png')} style={styles.logo} resizeMode="contain" />
+          <Image source={require('@/assets/images/icon.png')} style={styles.logo} resizeMode="contain" />
         </View>
-        <Text style={styles.titleWhite}>EMPLOYE</Text>
-        <Text style={styles.titleGold}>REPORT</Text>
-        <Text style={styles.tagline}>
-          Every Employee.{'\n'}Every Activity. One Report.
-        </Text>
       </View>
 
       <View style={styles.footer}>
@@ -74,14 +69,12 @@ const styles = StyleSheet.create({
     marginTop: 48,
   },
   logoFrame: {
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-    backgroundColor: '#FFFFFF',
-    padding: 3,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: 'rgba(251, 191, 36, 0.7)',
+    width: 156,
+    height: 156,
+    borderRadius: 34,
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
     shadowColor: '#000',
     shadowOpacity: 0.3,
     shadowRadius: 16,
@@ -90,7 +83,7 @@ const styles = StyleSheet.create({
   logo: {
     width: '100%',
     height: '100%',
-    borderRadius: 54,
+    borderRadius: 32,
   },
   titleWhite: {
     marginTop: 18,
