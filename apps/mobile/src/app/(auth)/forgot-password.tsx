@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { BRAND } from '@/constants/branding';
 import { Card, FieldInput, PrimaryButton } from '@/components/UI';
 import { getPasswordStrength, isValidSixDigitOtp } from '@/lib/validation';
-import { getAuthRedirectUrl, supabase } from '@/lib/supabase';
+import { extractEdgeFunctionError, getAuthRedirectUrl, supabase } from '@/lib/supabase';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
@@ -33,7 +33,7 @@ export default function ForgotPasswordScreen() {
         body: { action: 'send_otp', purpose: 'forgot_password', email: trimmed },
       });
       if (fnErr || data?.error) {
-        setError(data?.error ?? fnErr?.message ?? 'Failed to send OTP.');
+        setError(await extractEdgeFunctionError(fnErr, data, 'Failed to send OTP.'));
         return;
       }
       setOtpSent(true);
@@ -68,7 +68,7 @@ export default function ForgotPasswordScreen() {
         },
       });
       if (fnErr || data?.error) {
-        setError(data?.error ?? fnErr?.message ?? 'Failed to reset password.');
+        setError(await extractEdgeFunctionError(fnErr, data, 'Failed to reset password.'));
         return;
       }
       setDoneMessage(data?.message ?? 'Password reset successful! You can now sign in.');

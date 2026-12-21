@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Lock, Mail, ShieldCheck, ArrowLeft, KeyRound } from 'lucide-react';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { extractEdgeFunctionError, supabase, isSupabaseConfigured } from '../lib/supabase';
 
 interface LoginViewProps {
   recoveryMode: boolean;
@@ -87,7 +87,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         body: { action: 'send_otp', purpose, email: email.trim().toLowerCase() },
       });
       if (fnErr || data?.error) {
-        setError(data?.error ?? fnErr?.message ?? 'Unable to send OTP.');
+        setError(await extractEdgeFunctionError(fnErr, data, 'Unable to send OTP.'));
         return;
       }
       setOtpSent(true);
@@ -110,7 +110,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         },
       });
       if (fnErr || data?.error || !data?.token_hash) {
-        setError(data?.error ?? fnErr?.message ?? 'Invalid or expired OTP.');
+        setError(await extractEdgeFunctionError(fnErr, data, 'Invalid or expired OTP.'));
         return;
       }
 
@@ -153,7 +153,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         },
       });
       if (fnErr || data?.error) {
-        setError(data?.error ?? fnErr?.message ?? 'Password reset failed.');
+        setError(await extractEdgeFunctionError(fnErr, data, 'Password reset failed.'));
         return;
       }
       setNotice(data?.message ?? 'Password updated! Sign in with your new password.');

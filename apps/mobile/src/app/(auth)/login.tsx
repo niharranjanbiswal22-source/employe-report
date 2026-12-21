@@ -32,7 +32,7 @@ import {
 } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { isValidSixDigitOtp, loginSchema } from '@/lib/validation';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { extractEdgeFunctionError, isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 
 const REMEMBER_EMAIL_KEY = 'employe_report_remember_email';
@@ -147,7 +147,7 @@ export default function LoginScreen() {
         body: { action: 'send_otp', purpose: 'login', email: emailClean },
       });
       if (error || data?.error) {
-        setAuthError(data?.error ?? error?.message ?? 'Failed to send OTP.');
+        setAuthError(await extractEdgeFunctionError(error, data, 'Failed to send OTP.'));
         return;
       }
       setOtpSent(true);
@@ -171,7 +171,7 @@ export default function LoginScreen() {
         body: { action: 'verify_otp_login', email: emailClean, otp: otpCode.trim() },
       });
       if (error || data?.error || !data?.token_hash) {
-        setAuthError(data?.error ?? error?.message ?? 'Invalid or expired OTP.');
+        setAuthError(await extractEdgeFunctionError(error, data, 'Invalid or expired OTP.'));
         return;
       }
 
