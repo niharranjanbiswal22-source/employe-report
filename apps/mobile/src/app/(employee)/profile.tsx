@@ -20,6 +20,7 @@ import {
   ChevronRight,
   Edit2,
   FileText,
+  Globe,
   HelpCircle,
   Info,
   Lock,
@@ -42,9 +43,9 @@ export default function EmployeeProfileScreen() {
   const router = useRouter();
   const { profile, unreadNotifications, refreshProfile, signOut } = useAuth();
 
-  const [activeModal, setActiveModal] = useState<'password' | 'settings' | 'about' | 'support' | null>(
-    null
-  );
+  const [activeModal, setActiveModal] = useState<
+    'password' | 'settings' | 'about' | 'support' | 'social' | null
+  >(null);
   const [phone, setPhone] = useState(profile?.phone ?? '');
   const [pushPref, setPushPref] = useState(profile?.notification_preferences?.push ?? true);
   const [reminderPref, setReminderPref] = useState(
@@ -239,13 +240,14 @@ export default function EmployeeProfileScreen() {
           <MenuRow
             icon={<HelpCircle size={18} color="#102B50" />}
             label="Help & Support"
-            isLast
             onPress={() => setActiveModal('support')}
           />
-        </View>
-
-        <View style={{ marginTop: 14 }}>
-          <CompanySocialLinksCard company={profile?.companies} />
+          <MenuRow
+            icon={<Globe size={18} color="#102B50" />}
+            label="Company Social Media Links"
+            isLast
+            onPress={() => setActiveModal('social')}
+          />
         </View>
 
         <Pressable onPress={signOut} style={styles.logoutBtn}>
@@ -276,12 +278,18 @@ export default function EmployeeProfileScreen() {
                 ? 'App Settings'
                 : activeModal === 'about'
                 ? 'About EMPLOYE REPORT'
+                : activeModal === 'social'
+                ? 'Company Social Media Links'
                 : 'Help & Support'}
             </Text>
             <Pressable onPress={() => setActiveModal(null)}>
               <X size={22} color={BRAND.colors.navy} />
             </Pressable>
           </View>
+
+          {activeModal === 'social' && (
+            <CompanySocialLinksCard company={profile?.companies} showEmptyState />
+          )}
 
           {activeModal === 'password' && (
             <Card>

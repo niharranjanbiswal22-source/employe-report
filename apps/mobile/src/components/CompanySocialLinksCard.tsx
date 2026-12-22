@@ -1,7 +1,7 @@
 import React from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { ExternalLink, Globe } from 'lucide-react-native';
+import { ExternalLink, Globe, Link2 } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { Company } from '@/types/database';
 import { showAlert } from '@/lib/alert';
@@ -61,18 +61,36 @@ const LinkedInOfficialIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
   </Svg>
 );
 
+const YouTubeOfficialIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Rect x="1.5" y="4.5" width="21" height="15" rx="4.2" fill="#FF0000" />
+    <Path d="M10 8.8L16 12L10 15.2V8.8Z" fill="#FFFFFF" />
+  </Svg>
+);
+
 interface Props {
   company?: Pick<
     Company,
-    'company_name' | 'website' | 'instagram_url' | 'facebook_url' | 'linkedin_url'
+    | 'company_name'
+    | 'website'
+    | 'instagram_url'
+    | 'facebook_url'
+    | 'linkedin_url'
+    | 'youtube_url'
+    | 'other_links'
   > | null;
   title?: string;
+  showEmptyState?: boolean;
 }
 
-export const CompanySocialLinksCard: React.FC<Props> = ({ company, title }) => {
+export const CompanySocialLinksCard: React.FC<Props> = ({
+  company,
+  title,
+  showEmptyState = false,
+}) => {
   if (!company) return null;
 
-  const items = [
+  const baseItems = [
     {
       key: 'website',
       label: 'Website',
@@ -105,9 +123,47 @@ export const CompanySocialLinksCard: React.FC<Props> = ({ company, title }) => {
       bg: '#EFF6FF',
       border: '#93C5FD',
     },
+    {
+      key: 'youtube',
+      label: 'YouTube',
+      url: normalizeExternalUrl(company.youtube_url),
+      icon: <YouTubeOfficialIcon size={24} />,
+      bg: '#FEF2F2',
+      border: '#FECACA',
+    },
   ].filter((item): item is typeof item & { url: string } => Boolean(item.url));
 
-  if (items.length === 0) return null;
+  const customItems = (Array.isArray(company.other_links) ? company.other_links : [])
+    .map((entry, idx) => {
+      const normalized = normalizeExternalUrl(entry?.url);
+      const lbl = (entry?.label ?? '').trim();
+      if (!normalized || !lbl) return null;
+      return {
+        key: `other_${idx}_${lbl}`,
+        label: lbl,
+        url: normalized,
+        icon: <Link2 size={20} color="#0F172A" />,
+        bg: '#F8FAFC',
+        border: '#CBD5E1',
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+  const items = [...baseItems, ...customItems];
+
+  if (items.length === 0) {
+    if (!showEmptyState) return null;
+    return (
+      <View style={styles.card}>
+        <Text style={styles.heading}>
+          {title ?? `Connect with ${company.company_name}`}
+        </Text>
+        <Text style={styles.emptyText}>
+          Your Company Admin has not added any social media or website links yet.
+        </Text>
+      </View>
+    );
+  }
 
   const openLink = async (label: string, url: string) => {
     try {
@@ -135,7 +191,9 @@ export const CompanySocialLinksCard: React.FC<Props> = ({ company, title }) => {
             ]}
           >
             {item.icon}
-            <Text style={styles.linkLabel}>{item.label}</Text>
+            <Text style={styles.linkLabel} numberOfLines={1}>
+              {item.label}
+            </Text>
             <ExternalLink size={13} color={BRAND.colors.textMuted} />
           </Pressable>
         ))}
@@ -163,6 +221,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: BRAND.colors.textMuted,
     marginBottom: 12,
+  },
+  emptyText: {
+    fontSize: 13,
+    color: BRAND.colors.textMuted,
+    marginTop: 6,
+    lineHeight: 19,
   },
   grid: {
     flexDirection: 'row',

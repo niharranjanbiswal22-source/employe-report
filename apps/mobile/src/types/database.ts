@@ -9,6 +9,11 @@ export type ReportStatus =
   | 'correction_requested'
   | 'resubmitted';
 
+export interface CompanyOtherLink {
+  label: string;
+  url: string;
+}
+
 export interface Company {
   id: string;
   company_code: string | null;
@@ -23,6 +28,8 @@ export interface Company {
   instagram_url: string | null;
   facebook_url: string | null;
   linkedin_url: string | null;
+  youtube_url: string | null;
+  other_links: CompanyOtherLink[] | null;
   logo_url: string | null;
   status: CompanyStatus;
   rejection_reason: string | null;

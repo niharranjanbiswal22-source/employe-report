@@ -139,6 +139,8 @@ describe('PDF & Excel Export Builders', () => {
     instagram_url: null,
     facebook_url: null,
     linkedin_url: null,
+    youtube_url: null,
+    other_links: [],
     logo_url: null,
     status: 'active',
     rejection_reason: null,

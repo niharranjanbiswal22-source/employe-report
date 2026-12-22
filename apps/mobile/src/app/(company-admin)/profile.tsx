@@ -15,7 +15,7 @@ import {
   openWhatsAppSupport,
 } from '@/lib/support';
 import { supabase } from '@/lib/supabase';
-import { Department } from '@/types/database';
+import { CompanyOtherLink, Department } from '@/types/database';
 
 const WEEKDAYS = [
   { id: 1, label: 'Mon' },
@@ -41,6 +41,12 @@ export default function CompanyAdminProfileSettingsScreen() {
   const [instagramUrl, setInstagramUrl] = useState(company?.instagram_url ?? '');
   const [facebookUrl, setFacebookUrl] = useState(company?.facebook_url ?? '');
   const [linkedinUrl, setLinkedinUrl] = useState(company?.linkedin_url ?? '');
+  const [youtubeUrl, setYoutubeUrl] = useState(company?.youtube_url ?? '');
+  const [otherLinks, setOtherLinks] = useState<CompanyOtherLink[]>(
+    Array.isArray(company?.other_links) ? company.other_links : []
+  );
+  const [newOtherLabel, setNewOtherLabel] = useState('');
+  const [newOtherUrl, setNewOtherUrl] = useState('');
   const [autoApprove, setAutoApprove] = useState(company?.auto_approve_employees ?? false);
   const [requireGps, setRequireGps] = useState(company?.require_gps ?? false);
   const [requirePhoto, setRequirePhoto] = useState(company?.require_photo ?? false);
@@ -122,6 +128,13 @@ export default function CompanyAdminProfileSettingsScreen() {
           instagram_url: normalizeExternalUrl(instagramUrl),
           facebook_url: normalizeExternalUrl(facebookUrl),
           linkedin_url: normalizeExternalUrl(linkedinUrl),
+          youtube_url: normalizeExternalUrl(youtubeUrl),
+          other_links: otherLinks
+            .map((item) => ({
+              label: item.label.trim(),
+              url: normalizeExternalUrl(item.url) ?? '',
+            }))
+            .filter((item) => item.label && item.url),
           auto_approve_employees: autoApprove,
           require_gps: requireGps,
           require_photo: requirePhoto,
@@ -285,6 +298,82 @@ export default function CompanyAdminProfileSettingsScreen() {
           autoCapitalize="none"
           placeholder="https://linkedin.com/company/yourcompany"
         />
+        <FieldInput
+          label="YouTube Link"
+          value={youtubeUrl}
+          onChangeText={setYoutubeUrl}
+          autoCapitalize="none"
+          placeholder="https://youtube.com/@yourcompany"
+        />
+        <Text style={[styles.label, { marginTop: 8 }]}>Other Custom Links ({otherLinks.length})</Text>
+        {otherLinks.map((item, idx) => (
+          <View
+            key={`${item.label}_${idx}`}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              backgroundColor: '#F8FAFC',
+              borderRadius: 10,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              marginBottom: 8,
+              borderWidth: 1,
+              borderColor: '#E2E8F0',
+            }}
+          >
+            <View style={{ flex: 1, marginRight: 8 }}>
+              <Text style={{ fontWeight: '700', color: BRAND.colors.navy, fontSize: 13 }}>
+                {item.label}
+              </Text>
+              <Text style={{ color: BRAND.colors.textMuted, fontSize: 12 }} numberOfLines={1}>
+                {item.url}
+              </Text>
+            </View>
+            <Pressable
+              onPress={() =>
+                setOtherLinks((prev) => prev.filter((_, i) => i !== idx))
+              }
+              style={{
+                backgroundColor: '#FEE2E2',
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 8,
+              }}
+            >
+              <Text style={{ color: '#DC2626', fontWeight: '700', fontSize: 12 }}>Remove</Text>
+            </Pressable>
+          </View>
+        ))}
+        <FieldInput
+          label="Other Link Title (e.g. WhatsApp Channel, Catalog)"
+          value={newOtherLabel}
+          onChangeText={setNewOtherLabel}
+          placeholder="e.g. WhatsApp Channel"
+        />
+        <FieldInput
+          label="Other Link URL"
+          value={newOtherUrl}
+          onChangeText={setNewOtherUrl}
+          autoCapitalize="none"
+          placeholder="https://..."
+        />
+        <PrimaryButton
+          title="+ Add Other Link"
+          variant="outline"
+          onPress={() => {
+            const lbl = newOtherLabel.trim();
+            const url = normalizeExternalUrl(newOtherUrl);
+            if (!lbl || !url) {
+              showAlert('Missing Details', 'Enter both link title and URL.');
+              return;
+            }
+            setOtherLinks((prev) => [...prev, { label: lbl, url }]);
+            setNewOtherLabel('');
+            setNewOtherUrl('');
+          }}
+          style={{ marginBottom: 12 }}
+        />
         <PrimaryButton
           title="Save Company Profile & Links"
           loading={busy}
@@ -304,6 +393,8 @@ export default function CompanyAdminProfileSettingsScreen() {
             instagram_url: instagramUrl,
             facebook_url: facebookUrl,
             linkedin_url: linkedinUrl,
+            youtube_url: youtubeUrl,
+            other_links: otherLinks,
           }}
           title="Employee View Preview (Clickable Links)"
         />
