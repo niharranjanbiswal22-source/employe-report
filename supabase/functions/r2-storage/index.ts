@@ -305,6 +305,12 @@ Deno.serve(async (req) => {
       if (caller.role !== 'super_admin' && caller.company_id !== ownerCompanyId) {
         return jsonResponse({ error: 'Forbidden' }, 403);
       }
+      if (
+        (folder === 'company-logos' || folder === 'company-banners') &&
+        !['super_admin', 'company_admin'].includes(caller.role)
+      ) {
+        return jsonResponse({ error: 'Forbidden: only Company Admin can delete company media.' }, 403);
+      }
 
       const deleteUrl = await createPresignedR2Url({
         cfg,

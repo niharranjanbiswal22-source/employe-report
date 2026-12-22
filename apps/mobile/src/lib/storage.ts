@@ -283,6 +283,24 @@ export async function getSignedCompanyBannerUrl(path?: string | null): Promise<s
   return map[path] ?? null;
 }
 
+export async function deleteStoredMedia(
+  bucket: 'report-images' | 'avatars' | 'company-logos' | 'company-banners',
+  path?: string | null
+): Promise<void> {
+  if (!path) return;
+  try {
+    if (path.startsWith(R2_PREFIX)) {
+      await supabase.functions.invoke('r2-storage', {
+        body: { action: 'delete_object', path },
+      });
+    } else {
+      await supabase.storage.from(bucket).remove([path]);
+    }
+  } catch {
+    // Non-blocking cleanup failure; database state stays consistent
+  }
+}
+
 const MAX_BANNER_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_BANNER_VIDEO_BYTES = 20 * 1024 * 1024;
 

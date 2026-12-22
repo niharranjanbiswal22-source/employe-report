@@ -10,6 +10,7 @@ import { Card, FieldInput, PrimaryButton } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
 import { showAlert } from '@/lib/alert';
 import {
+  deleteStoredMedia,
   getSignedCompanyBannerUrl,
   getSignedCompanyLogoUrl,
   uploadCompanyBanner,
@@ -123,6 +124,7 @@ export default function CompanyAdminProfileSettingsScreen() {
       quality: 0.75,
     });
     if (res.canceled || !res.assets[0]) return;
+    const oldPath = company?.logo_url;
     setBusy(true);
     try {
       const path = await uploadCompanyLogo({
@@ -130,6 +132,9 @@ export default function CompanyAdminProfileSettingsScreen() {
         localUri: res.assets[0].uri,
       });
       await supabase.from('companies').update({ logo_url: path }).eq('id', profile.company_id);
+      if (oldPath && oldPath !== path) {
+        await deleteStoredMedia('company-logos', oldPath);
+      }
       await refreshProfile();
       showAlert('Logo Updated', 'Company logo saved.');
     } catch (err) {
@@ -148,6 +153,7 @@ export default function CompanyAdminProfileSettingsScreen() {
     if (res.canceled || !res.assets[0]) return;
     const asset = res.assets[0];
     const mediaType: 'image' | 'video' = asset.type === 'video' ? 'video' : 'image';
+    const oldPath = company?.banner_media_path;
     setBusy(true);
     try {
       const uploaded = await uploadCompanyBanner({
@@ -164,6 +170,9 @@ export default function CompanyAdminProfileSettingsScreen() {
         })
         .eq('id', profile.company_id);
       if (error) throw error;
+      if (oldPath && oldPath !== uploaded.path) {
+        await deleteStoredMedia('company-banners', oldPath);
+      }
       await refreshProfile();
       showAlert('Banner Updated', 'Your 16:9 advertisement banner is now live for your employees.');
     } catch (err) {
@@ -175,6 +184,7 @@ export default function CompanyAdminProfileSettingsScreen() {
 
   const handleRemoveBanner = async () => {
     if (!profile?.company_id) return;
+    const oldPath = company?.banner_media_path;
     setBusy(true);
     try {
       const { error } = await supabase
@@ -182,6 +192,7 @@ export default function CompanyAdminProfileSettingsScreen() {
         .update({ banner_media_path: null, banner_media_type: null })
         .eq('id', profile.company_id);
       if (error) throw error;
+      await deleteStoredMedia('company-banners', oldPath);
       await refreshProfile();
       showAlert('Removed', 'Advertisement banner removed.');
     } catch (err) {
