@@ -20,6 +20,9 @@ export interface Company {
   state: string;
   country: string;
   website: string | null;
+  instagram_url: string | null;
+  facebook_url: string | null;
+  linkedin_url: string | null;
   logo_url: string | null;
   status: CompanyStatus;
   rejection_reason: string | null;

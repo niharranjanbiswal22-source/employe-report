@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { CreditCard, MessageCircle } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
+import { CompanySocialLinksCard, normalizeExternalUrl } from '@/components/CompanySocialLinksCard';
 import { Card, FieldInput, PrimaryButton } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
 import { showAlert } from '@/lib/alert';
@@ -37,6 +38,9 @@ export default function CompanyAdminProfileSettingsScreen() {
   const [companyPhone, setCompanyPhone] = useState(company?.company_phone ?? '');
   const [address, setAddress] = useState(company?.address ?? '');
   const [website, setWebsite] = useState(company?.website ?? '');
+  const [instagramUrl, setInstagramUrl] = useState(company?.instagram_url ?? '');
+  const [facebookUrl, setFacebookUrl] = useState(company?.facebook_url ?? '');
+  const [linkedinUrl, setLinkedinUrl] = useState(company?.linkedin_url ?? '');
   const [autoApprove, setAutoApprove] = useState(company?.auto_approve_employees ?? false);
   const [requireGps, setRequireGps] = useState(company?.require_gps ?? false);
   const [requirePhoto, setRequirePhoto] = useState(company?.require_photo ?? false);
@@ -114,7 +118,10 @@ export default function CompanyAdminProfileSettingsScreen() {
           company_name: companyName.trim(),
           company_phone: companyPhone.trim(),
           address: address.trim(),
-          website: website.trim() || null,
+          website: normalizeExternalUrl(website),
+          instagram_url: normalizeExternalUrl(instagramUrl),
+          facebook_url: normalizeExternalUrl(facebookUrl),
+          linkedin_url: normalizeExternalUrl(linkedinUrl),
           auto_approve_employees: autoApprove,
           require_gps: requireGps,
           require_photo: requirePhoto,
@@ -250,12 +257,55 @@ export default function CompanyAdminProfileSettingsScreen() {
         <FieldInput label="Company Name" value={companyName} onChangeText={setCompanyName} />
         <FieldInput label="Phone" value={companyPhone} onChangeText={setCompanyPhone} />
         <FieldInput label="Address" value={address} onChangeText={setAddress} />
-        <FieldInput label="Website" value={website} onChangeText={setWebsite} />
+        <FieldInput
+          label="Website"
+          value={website}
+          onChangeText={setWebsite}
+          autoCapitalize="none"
+          placeholder="https://strongmatechemicals.com/"
+        />
+        <FieldInput
+          label="Instagram Link"
+          value={instagramUrl}
+          onChangeText={setInstagramUrl}
+          autoCapitalize="none"
+          placeholder="https://instagram.com/yourcompany"
+        />
+        <FieldInput
+          label="Facebook Link"
+          value={facebookUrl}
+          onChangeText={setFacebookUrl}
+          autoCapitalize="none"
+          placeholder="https://facebook.com/yourcompany"
+        />
+        <FieldInput
+          label="LinkedIn Link"
+          value={linkedinUrl}
+          onChangeText={setLinkedinUrl}
+          autoCapitalize="none"
+          placeholder="https://linkedin.com/company/yourcompany"
+        />
+        <PrimaryButton
+          title="Save Company Profile & Links"
+          loading={busy}
+          onPress={handleSaveCompany}
+          style={{ marginBottom: 10 }}
+        />
         <PrimaryButton
           title="Upload / Change Company Logo"
           variant="outline"
           onPress={handleUploadLogo}
           style={{ marginBottom: 12 }}
+        />
+        <CompanySocialLinksCard
+          company={{
+            company_name: companyName || company?.company_name || 'Your Company',
+            website,
+            instagram_url: instagramUrl,
+            facebook_url: facebookUrl,
+            linkedin_url: linkedinUrl,
+          }}
+          title="Employee View Preview (Clickable Links)"
         />
       </Card>
 

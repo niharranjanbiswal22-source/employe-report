@@ -14,6 +14,7 @@ import {
   UserCheck,
 } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
+import { CompanySocialLinksCard } from '@/components/CompanySocialLinksCard';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { getSignedAvatarUrls } from '@/lib/storage';
@@ -287,6 +288,10 @@ export default function EmployeeHomeScreen() {
           <Plus size={18} color="#FFFFFF" />
           <Text style={styles.submitCtaText}>Submit Daily Report</Text>
         </Pressable>
+
+        <View style={{ marginTop: 14 }}>
+          <CompanySocialLinksCard company={profile?.companies} />
+        </View>
       </View>
     </ScrollView>
   );

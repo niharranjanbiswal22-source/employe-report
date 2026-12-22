@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
+import { CompanySocialLinksCard } from '@/components/CompanySocialLinksCard';
 import { Card, FieldInput, PrimaryButton } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -241,6 +242,10 @@ export default function EmployeeProfileScreen() {
             isLast
             onPress={() => setActiveModal('support')}
           />
+        </View>
+
+        <View style={{ marginTop: 14 }}>
+          <CompanySocialLinksCard company={profile?.companies} />
         </View>
 
         <Pressable onPress={signOut} style={styles.logoutBtn}>
