@@ -305,6 +305,10 @@ export default function CompanyAdminSubscriptionScreen() {
   const currency = gateway?.currency || 'INR';
   const paidPlans = plans.filter((p) => p.plan_code !== 'FREE_TRIAL');
 
+  if (profile?.role !== 'company_admin') {
+    return null;
+  }
+
   return (
     <ScrollView
       style={styles.page}
