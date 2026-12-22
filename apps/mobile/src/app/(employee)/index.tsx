@@ -14,10 +14,11 @@ import {
   UserCheck,
 } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
+import { CompanyNoticeAndBanner } from '@/components/CompanyNoticeAndBanner';
 import { CompanySocialLinksCard } from '@/components/CompanySocialLinksCard';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
-import { getSignedAvatarUrls, getSignedCompanyLogoUrl } from '@/lib/storage';
+import { getSignedAvatarUrls, getSignedCompanyBannerUrl, getSignedCompanyLogoUrl } from '@/lib/storage';
 import { getLocalDateStr } from '@/lib/validation';
 import { Report } from '@/types/database';
 
@@ -30,6 +31,7 @@ export default function EmployeeHomeScreen() {
   const [todayReport, setTodayReport] = useState<Report | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [companyLogoUrl, setCompanyLogoUrl] = useState<string | null>(null);
+  const [bannerUrl, setBannerUrl] = useState<string | null>(null);
   const [weeklyBars, setWeeklyBars] = useState<number[]>([0, 0, 0, 0, 0, 0, 0]);
   const [stats, setStats] = useState({
     total: 0,
@@ -45,7 +47,7 @@ export default function EmployeeHomeScreen() {
     setRefreshing(true);
     try {
       const monthStart = `${todayStr.slice(0, 7)}-01`;
-      const [{ data: rpts }, avatarMap, compLogo] = await Promise.all([
+      const [{ data: rpts }, avatarMap, compLogo, compBanner] = await Promise.all([
         supabase
           .from('reports')
           .select('*')
@@ -59,8 +61,12 @@ export default function EmployeeHomeScreen() {
         profile.companies?.logo_url
           ? getSignedCompanyLogoUrl(profile.companies.logo_url)
           : Promise.resolve(null),
+        profile.companies?.banner_media_path
+          ? getSignedCompanyBannerUrl(profile.companies.banner_media_path)
+          : Promise.resolve(null),
       ]);
       setCompanyLogoUrl(compLogo);
+      setBannerUrl(compBanner);
 
       if (profile.avatar_url && avatarMap[profile.avatar_url]) {
         setAvatarUrl(avatarMap[profile.avatar_url]);
@@ -307,6 +313,14 @@ export default function EmployeeHomeScreen() {
           <Plus size={18} color="#FFFFFF" />
           <Text style={styles.submitCtaText}>Submit Daily Report</Text>
         </Pressable>
+
+        <CompanyNoticeAndBanner
+          noticeTitle={profile?.companies?.notice_title}
+          noticeMessage={profile?.companies?.notice_message}
+          noticeUpdatedAt={profile?.companies?.notice_updated_at}
+          bannerUrl={bannerUrl}
+          bannerType={profile?.companies?.banner_media_type}
+        />
 
         <View style={{ marginTop: 14 }}>
           <CompanySocialLinksCard company={profile?.companies} />

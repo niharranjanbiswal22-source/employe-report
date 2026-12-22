@@ -6,12 +6,17 @@ import {
   sanitizeText,
 } from '../_shared/supabase.ts';
 
-const ALLOWED_FOLDERS = new Set(['report-images', 'avatars', 'company-logos']);
-const ALLOWED_CONTENT_TYPES = new Set([
+const ALLOWED_FOLDERS = new Set(['report-images', 'avatars', 'company-logos', 'company-banners']);
+const ALLOWED_IMAGE_TYPES = new Set([
   'image/jpeg',
   'image/jpg',
   'image/png',
   'image/webp',
+]);
+const ALLOWED_VIDEO_TYPES = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
 ]);
 
 interface ObjectStorageConfig {
@@ -214,8 +219,11 @@ Deno.serve(async (req) => {
       if (!ALLOWED_FOLDERS.has(folder)) {
         return jsonResponse({ error: 'Invalid storage folder.' }, 400);
       }
-      if (!ALLOWED_CONTENT_TYPES.has(contentType)) {
-        return jsonResponse({ error: 'Unsupported image content type.' }, 400);
+      const isValidType =
+        ALLOWED_IMAGE_TYPES.has(contentType) ||
+        (folder === 'company-banners' && ALLOWED_VIDEO_TYPES.has(contentType));
+      if (!isValidType) {
+        return jsonResponse({ error: 'Unsupported media content type.' }, 400);
       }
       if (!companyId) {
         return jsonResponse({ error: 'Missing companyId.' }, 400);
@@ -223,8 +231,11 @@ Deno.serve(async (req) => {
       if (caller.role !== 'super_admin' && caller.company_id !== companyId) {
         return jsonResponse({ error: 'Forbidden: company workspace mismatch.' }, 403);
       }
-      if (folder === 'company-logos' && !['super_admin', 'company_admin'].includes(caller.role)) {
-        return jsonResponse({ error: 'Forbidden: only Company Admin can upload logo.' }, 403);
+      if (
+        (folder === 'company-logos' || folder === 'company-banners') &&
+        !['super_admin', 'company_admin'].includes(caller.role)
+      ) {
+        return jsonResponse({ error: 'Forbidden: only Company Admin can upload company media.' }, 403);
       }
 
       let objectKey = '';
@@ -233,6 +244,8 @@ Deno.serve(async (req) => {
         objectKey = `report-images/${companyId}/${reportId}/${fileName}`;
       } else if (folder === 'avatars') {
         objectKey = `avatars/${companyId}/${caller.id}/${fileName}`;
+      } else if (folder === 'company-banners') {
+        objectKey = `company-banners/${companyId}/${fileName}`;
       } else {
         objectKey = `company-logos/${companyId}/${fileName}`;
       }

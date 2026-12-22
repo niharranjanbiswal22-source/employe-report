@@ -138,7 +138,7 @@ async function prepareBinaryPayload(
 }
 
 async function tryUploadToR2(params: {
-  folder: 'report-images' | 'avatars' | 'company-logos';
+  folder: 'report-images' | 'avatars' | 'company-logos' | 'company-banners';
   companyId: string;
   reportId?: string;
   fileName: string;
@@ -174,7 +174,7 @@ async function tryUploadToR2(params: {
 }
 
 async function signDownloadUrlsHybrid(
-  bucket: 'report-images' | 'avatars' | 'company-logos',
+  bucket: 'report-images' | 'avatars' | 'company-logos' | 'company-banners',
   paths: string[]
 ): Promise<Record<string, string>> {
   const map: Record<string, string> = {};
@@ -269,6 +269,88 @@ export async function getSignedCompanyLogoUrl(path?: string | null): Promise<str
   if (!path) return null;
   const map = await signDownloadUrlsHybrid('company-logos', [path]);
   return map[path] ?? null;
+}
+
+export async function getSignedCompanyBannerUrl(path?: string | null): Promise<string | null> {
+  if (!path) return null;
+  const map = await signDownloadUrlsHybrid('company-banners', [path]);
+  return map[path] ?? null;
+}
+
+const MAX_BANNER_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_BANNER_VIDEO_BYTES = 20 * 1024 * 1024;
+
+export async function uploadCompanyBanner(params: {
+  companyId: string;
+  localUri: string;
+  mediaType: 'image' | 'video';
+  mimeType?: string | null;
+}): Promise<{ path: string; mediaType: 'image' | 'video' }> {
+  const { companyId, localUri, mediaType, mimeType } = params;
+
+  let binaryPayload: Uint8Array | Blob;
+  let contentType: string;
+  let sizeBytes = 0;
+
+  if (mediaType === 'image') {
+    const prepared = await prepareBinaryPayload(localUri);
+    binaryPayload = prepared.binaryPayload;
+    contentType = prepared.contentType;
+    sizeBytes = prepared.sizeBytes;
+    if (sizeBytes > MAX_BANNER_IMAGE_BYTES) {
+      throw new Error('Banner image must be 5 MB or smaller.');
+    }
+  } else {
+    const resp = await fetch(localUri);
+    const blob = await resp.blob();
+    sizeBytes = blob.size;
+    if (sizeBytes > MAX_BANNER_VIDEO_BYTES) {
+      throw new Error('Banner video must be 20 MB or smaller.');
+    }
+    const rawType = (mimeType || blob.type || 'video/mp4').toLowerCase();
+    contentType =
+      rawType === 'video/webm' || rawType === 'video/quicktime' || rawType === 'video/mp4'
+        ? rawType
+        : 'video/mp4';
+    if (Platform.OS === 'web') {
+      binaryPayload = blob;
+    } else {
+      const base64 = await FileSystem.readAsStringAsync(localUri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      binaryPayload = decodeBase64ToUint8Array(base64);
+    }
+  }
+
+  const ext =
+    mediaType === 'image'
+      ? 'jpg'
+      : contentType === 'video/webm'
+        ? 'webm'
+        : contentType === 'video/quicktime'
+          ? 'mov'
+          : 'mp4';
+  const fileName = `banner_${Date.now()}.${ext}`;
+
+  const r2Path = await tryUploadToR2({
+    folder: 'company-banners',
+    companyId,
+    fileName,
+    contentType,
+    binaryPayload,
+  });
+  if (r2Path) {
+    return { path: r2Path, mediaType };
+  }
+
+  const storagePath = `${companyId}/${fileName}`;
+  const { error } = await supabase.storage
+    .from('company-banners')
+    .upload(storagePath, binaryPayload, { contentType, upsert: true });
+  if (error) {
+    throw new Error(error.message);
+  }
+  return { path: storagePath, mediaType };
 }
 
 export async function uploadProfileAvatar(params: {

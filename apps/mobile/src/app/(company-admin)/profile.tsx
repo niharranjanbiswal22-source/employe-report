@@ -4,11 +4,17 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { CreditCard, MessageCircle } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
+import { CompanyNoticeAndBanner } from '@/components/CompanyNoticeAndBanner';
 import { CompanySocialLinksCard, normalizeExternalUrl } from '@/components/CompanySocialLinksCard';
 import { Card, FieldInput, PrimaryButton } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
 import { showAlert } from '@/lib/alert';
-import { getSignedCompanyLogoUrl, uploadCompanyLogo } from '@/lib/storage';
+import {
+  getSignedCompanyBannerUrl,
+  getSignedCompanyLogoUrl,
+  uploadCompanyBanner,
+  uploadCompanyLogo,
+} from '@/lib/storage';
 import {
   DEFAULT_SUPPORT_WHATSAPP,
   fetchSupportWhatsappNumber,
@@ -65,7 +71,18 @@ export default function CompanyAdminProfileSettingsScreen() {
   const [newPassword, setNewPassword] = useState('');
   const [supportWhatsapp, setSupportWhatsapp] = useState(DEFAULT_SUPPORT_WHATSAPP);
   const [companyLogoUrl, setCompanyLogoUrl] = useState<string | null>(null);
+  const [noticeTitle, setNoticeTitle] = useState(company?.notice_title ?? '');
+  const [noticeMessage, setNoticeMessage] = useState(company?.notice_message ?? '');
+  const [bannerUrl, setBannerUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!company?.banner_media_path) {
+      setBannerUrl(null);
+      return;
+    }
+    getSignedCompanyBannerUrl(company.banner_media_path).then(setBannerUrl);
+  }, [company?.banner_media_path]);
 
   useEffect(() => {
     if (!company?.logo_url) {
@@ -117,6 +134,80 @@ export default function CompanyAdminProfileSettingsScreen() {
       showAlert('Logo Updated', 'Company logo saved.');
     } catch (err) {
       showAlert('Upload Failed', err instanceof Error ? err.message : 'Unable to upload logo');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUploadBanner = async () => {
+    if (!profile?.company_id) return;
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images', 'videos'],
+      quality: 0.8,
+    });
+    if (res.canceled || !res.assets[0]) return;
+    const asset = res.assets[0];
+    const mediaType: 'image' | 'video' = asset.type === 'video' ? 'video' : 'image';
+    setBusy(true);
+    try {
+      const uploaded = await uploadCompanyBanner({
+        companyId: profile.company_id,
+        localUri: asset.uri,
+        mediaType,
+        mimeType: asset.mimeType,
+      });
+      const { error } = await supabase
+        .from('companies')
+        .update({
+          banner_media_path: uploaded.path,
+          banner_media_type: uploaded.mediaType,
+        })
+        .eq('id', profile.company_id);
+      if (error) throw error;
+      await refreshProfile();
+      showAlert('Banner Updated', 'Your 16:9 advertisement banner is now live for your employees.');
+    } catch (err) {
+      showAlert('Upload Failed', err instanceof Error ? err.message : 'Unable to upload banner');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveBanner = async () => {
+    if (!profile?.company_id) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase
+        .from('companies')
+        .update({ banner_media_path: null, banner_media_type: null })
+        .eq('id', profile.company_id);
+      if (error) throw error;
+      await refreshProfile();
+      showAlert('Removed', 'Advertisement banner removed.');
+    } catch (err) {
+      showAlert('Error', err instanceof Error ? err.message : 'Could not remove banner');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveNotice = async () => {
+    if (!profile?.company_id) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase
+        .from('companies')
+        .update({
+          notice_title: noticeTitle.trim() || null,
+          notice_message: noticeMessage.trim() || null,
+          notice_updated_at: noticeMessage.trim() ? new Date().toISOString() : null,
+        })
+        .eq('id', profile.company_id);
+      if (error) throw error;
+      await refreshProfile();
+      showAlert('Notice Saved', 'Company notice board updated for your employees.');
+    } catch (err) {
+      showAlert('Error', err instanceof Error ? err.message : 'Could not save notice');
     } finally {
       setBusy(false);
     }
@@ -418,6 +509,58 @@ export default function CompanyAdminProfileSettingsScreen() {
             other_links: otherLinks,
           }}
           title="Employee View Preview (Clickable Links)"
+        />
+      </Card>
+
+      <Card style={styles.section}>
+        <Text style={styles.heading}>Notice Board &amp; Advertisement Banner</Text>
+        <Text style={styles.label}>
+          Recommended Banner Size: 16:9 Landscape (1280 × 720 px or 1920 × 1080 px).{'\n'}
+          • Image: Max 5 MB (JPG, PNG, WEBP){'\n'}
+          • Video: Max 20 MB (MP4, MOV, WEBM){'\n'}
+          Visible only to your company&apos;s employees.
+        </Text>
+        <FieldInput
+          label="Notice Board Title"
+          value={noticeTitle}
+          onChangeText={setNoticeTitle}
+          placeholder="e.g. Monthly Target & Meeting Notice"
+        />
+        <FieldInput
+          label="Notice Message"
+          value={noticeMessage}
+          onChangeText={setNoticeMessage}
+          multiline
+          placeholder="Write announcement or notice for your employees..."
+        />
+        <PrimaryButton
+          title="Save Notice Board"
+          loading={busy}
+          onPress={handleSaveNotice}
+          style={{ marginBottom: 12 }}
+        />
+        <PrimaryButton
+          title="Upload Banner Image / Video (16:9 Landscape)"
+          variant="outline"
+          loading={busy}
+          onPress={handleUploadBanner}
+          style={{ marginBottom: 8 }}
+        />
+        {company?.banner_media_path ? (
+          <PrimaryButton
+            title="Remove Banner"
+            variant="danger"
+            loading={busy}
+            onPress={handleRemoveBanner}
+            style={{ marginBottom: 10 }}
+          />
+        ) : null}
+        <CompanyNoticeAndBanner
+          noticeTitle={noticeTitle}
+          noticeMessage={noticeMessage}
+          noticeUpdatedAt={company?.notice_updated_at}
+          bannerUrl={bannerUrl}
+          bannerType={company?.banner_media_type}
         />
       </Card>
 

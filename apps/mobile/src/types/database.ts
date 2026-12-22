@@ -31,6 +31,11 @@ export interface Company {
   youtube_url: string | null;
   other_links: CompanyOtherLink[] | null;
   logo_url: string | null;
+  notice_title: string | null;
+  notice_message: string | null;
+  notice_updated_at: string | null;
+  banner_media_path: string | null;
+  banner_media_type: 'image' | 'video' | null;
   status: CompanyStatus;
   rejection_reason: string | null;
   auto_approve_employees: boolean;
