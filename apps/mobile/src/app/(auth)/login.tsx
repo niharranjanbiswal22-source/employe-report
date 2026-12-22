@@ -212,7 +212,7 @@ export default function LoginScreen() {
   };
 
   const roleCards: Array<{
-    key: RoleCardKey;
+    key: Exclude<RoleCardKey, 'super_admin'>;
     title: string;
     subtitle: string;
     accentBorder: string;
@@ -231,13 +231,6 @@ export default function LoginScreen() {
       subtitle: 'Manage & Review',
       accentBorder: '#DCE6F7',
       iconColor: '#0A47A9',
-    },
-    {
-      key: 'super_admin',
-      title: 'Super Admin',
-      subtitle: 'Platform Control',
-      accentBorder: '#FCD34D',
-      iconColor: '#F59E0B',
     },
   ];
 
@@ -324,10 +317,10 @@ export default function LoginScreen() {
             <View style={styles.indicatorIdle} />
           </View>
 
-          {/* 3 ROLE SELECTOR CARDS */}
+          {/* 2 ROLE SELECTOR CARDS (Super Admin is accessed from the pill below) */}
           <View style={styles.rolesRow}>
             {roleCards.map((card) => {
-              const active = selectedRoleCard === card.key;
+              const active = !superAdminMode && selectedRoleCard === card.key;
               return (
                 <Pressable
                   key={card.key}
@@ -343,7 +336,7 @@ export default function LoginScreen() {
                       style={StyleSheet.absoluteFill}
                       width="100%"
                       height="100%"
-                      viewBox="0 0 112 96"
+                      viewBox="0 0 170 92"
                       preserveAspectRatio="none"
                     >
                       <Defs>
@@ -355,8 +348,8 @@ export default function LoginScreen() {
                       <Rect
                         x="0"
                         y="0"
-                        width="112"
-                        height="96"
+                        width="170"
+                        height="92"
                         rx="14"
                         fill={`url(#roleGrad_${card.key})`}
                       />
@@ -372,18 +365,11 @@ export default function LoginScreen() {
                   <View style={styles.roleIconWrap}>
                     {card.key === 'employee' ? (
                       <Users size={26} color={active ? '#FFFFFF' : card.iconColor} strokeWidth={2.2} />
-                    ) : card.key === 'company_admin' ? (
+                    ) : (
                       <Building2
                         size={26}
                         color={active ? '#FFFFFF' : card.iconColor}
                         strokeWidth={2.2}
-                      />
-                    ) : (
-                      <Crown
-                        size={26}
-                        color={active ? '#FDE047' : card.iconColor}
-                        fill={active ? '#FACC15' : '#FDE047'}
-                        strokeWidth={1.8}
                       />
                     )}
                   </View>
@@ -906,10 +892,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#CBD5E1',
   },
 
-  // 3 Role Cards
+  // 2 Role Cards
   rolesRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 12,
     marginBottom: 14,
   },
   roleCard: {
@@ -918,8 +904,8 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1.5,
     borderColor: '#DCE6F7',
-    paddingVertical: 10,
-    paddingHorizontal: 4,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 88,
@@ -956,7 +942,7 @@ const styles = StyleSheet.create({
     marginBottom: 5,
   },
   roleTitle: {
-    fontSize: 11.5,
+    fontSize: 13,
     fontWeight: '800',
     color: '#0B2559',
     textAlign: 'center',
@@ -965,11 +951,11 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   roleSub: {
-    fontSize: 9.2,
+    fontSize: 10.5,
     fontWeight: '600',
     color: '#64748B',
     textAlign: 'center',
-    marginTop: 1,
+    marginTop: 2,
   },
   roleSubActive: {
     color: '#DBEAFE',
