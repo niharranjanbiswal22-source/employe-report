@@ -237,6 +237,29 @@ export default function EmployeeHomeScreen() {
           </Pressable>
         </View>
 
+        <View style={{ marginBottom: 14 }}>
+          <CompanyNoticeAndBanner
+            noticeTitle={profile?.companies?.notice_title}
+            noticeMessage={profile?.companies?.notice_message}
+            noticeUpdatedAt={profile?.companies?.notice_updated_at}
+            bannerUrl={bannerUrl}
+            bannerType={profile?.companies?.banner_media_type}
+          />
+        </View>
+
+        {/* Primary CTA Button */}
+        <Pressable
+          onPress={() => router.push('/(employee)/new-report')}
+          style={({ pressed }) => [
+            styles.submitCta,
+            { marginBottom: 14 },
+            pressed && { opacity: 0.9 },
+          ]}
+        >
+          <Plus size={18} color="#FFFFFF" />
+          <Text style={styles.submitCtaText}>Submit Daily Report</Text>
+        </Pressable>
+
         {/* 2x2 Pastel KPI Grid */}
         <View style={styles.grid2}>
           <View style={[styles.kpiCard, { backgroundColor: '#EBF3FF' }]}>
@@ -304,23 +327,6 @@ export default function EmployeeHomeScreen() {
             })}
           </Svg>
         </View>
-
-        {/* Primary CTA Button */}
-        <Pressable
-          onPress={() => router.push('/(employee)/new-report')}
-          style={({ pressed }) => [styles.submitCta, pressed && { opacity: 0.9 }]}
-        >
-          <Plus size={18} color="#FFFFFF" />
-          <Text style={styles.submitCtaText}>Submit Daily Report</Text>
-        </Pressable>
-
-        <CompanyNoticeAndBanner
-          noticeTitle={profile?.companies?.notice_title}
-          noticeMessage={profile?.companies?.notice_message}
-          noticeUpdatedAt={profile?.companies?.notice_updated_at}
-          bannerUrl={bannerUrl}
-          bannerType={profile?.companies?.banner_media_type}
-        />
 
         <View style={{ marginTop: 14 }}>
           <CompanySocialLinksCard company={profile?.companies} />
