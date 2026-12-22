@@ -13,7 +13,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { showAlert } from '@/lib/alert';
-import { getSignedAvatarUrls, uploadProfileAvatar } from '@/lib/storage';
+import { getSignedAvatarUrls, getSignedCompanyLogoUrl, uploadProfileAvatar } from '@/lib/storage';
 import {
   ArrowLeft,
   Bell,
@@ -57,11 +57,20 @@ export default function EmployeeProfileScreen() {
   const [supportMsg, setSupportMsg] = useState('');
   const [supportWhatsapp, setSupportWhatsapp] = useState(DEFAULT_SUPPORT_WHATSAPP);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [companyLogoUrl, setCompanyLogoUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     fetchSupportWhatsappNumber().then(setSupportWhatsapp);
   }, []);
+
+  useEffect(() => {
+    if (!profile?.companies?.logo_url) {
+      setCompanyLogoUrl(null);
+      return;
+    }
+    getSignedCompanyLogoUrl(profile.companies.logo_url).then(setCompanyLogoUrl);
+  }, [profile?.companies?.logo_url]);
 
   useEffect(() => {
     if (!profile?.avatar_url) {
@@ -203,9 +212,18 @@ export default function EmployeeProfileScreen() {
         <View style={styles.empIdPill}>
           <Text style={styles.empIdText}>{profile?.employee_id ?? 'EMP001'}</Text>
         </View>
-        <Text style={styles.subMeta}>
-          {profile?.companies?.company_name} • {profile?.departments?.department_name ?? 'General'}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+          {companyLogoUrl ? (
+            <Image
+              source={{ uri: companyLogoUrl }}
+              style={{ width: 18, height: 18, borderRadius: 5, backgroundColor: '#E2E8F0' }}
+              resizeMode="cover"
+            />
+          ) : null}
+          <Text style={[styles.subMeta, { marginTop: 0 }]}>
+            {profile?.companies?.company_name} • {profile?.departments?.department_name ?? 'General'}
+          </Text>
+        </View>
       </View>
 
       {/* Menu List */}

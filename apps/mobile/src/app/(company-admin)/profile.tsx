@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { CreditCard, MessageCircle } from 'lucide-react-native';
@@ -8,7 +8,7 @@ import { CompanySocialLinksCard, normalizeExternalUrl } from '@/components/Compa
 import { Card, FieldInput, PrimaryButton } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
 import { showAlert } from '@/lib/alert';
-import { uploadCompanyLogo } from '@/lib/storage';
+import { getSignedCompanyLogoUrl, uploadCompanyLogo } from '@/lib/storage';
 import {
   DEFAULT_SUPPORT_WHATSAPP,
   fetchSupportWhatsappNumber,
@@ -64,7 +64,16 @@ export default function CompanyAdminProfileSettingsScreen() {
   const [holidayName, setHolidayName] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [supportWhatsapp, setSupportWhatsapp] = useState(DEFAULT_SUPPORT_WHATSAPP);
+  const [companyLogoUrl, setCompanyLogoUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!company?.logo_url) {
+      setCompanyLogoUrl(null);
+      return;
+    }
+    getSignedCompanyLogoUrl(company.logo_url).then(setCompanyLogoUrl);
+  }, [company?.logo_url]);
 
   useEffect(() => {
     fetchSupportWhatsappNumber().then(setSupportWhatsapp);
@@ -380,6 +389,18 @@ export default function CompanyAdminProfileSettingsScreen() {
           onPress={handleSaveCompany}
           style={{ marginBottom: 10 }}
         />
+        {companyLogoUrl ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 }}>
+            <Image
+              source={{ uri: companyLogoUrl }}
+              style={{ width: 52, height: 52, borderRadius: 12, backgroundColor: '#F1F5F9' }}
+              resizeMode="cover"
+            />
+            <Text style={{ fontSize: 12, color: BRAND.colors.textMuted, flex: 1 }}>
+              Current Company Logo (visible only to your company&apos;s admin & employees)
+            </Text>
+          </View>
+        ) : null}
         <PrimaryButton
           title="Upload / Change Company Logo"
           variant="outline"

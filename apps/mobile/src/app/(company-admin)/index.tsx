@@ -1,11 +1,12 @@
-import React, { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { getLocalDateStr } from '@/lib/validation';
 import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Stop, Text as SvgText } from 'react-native-svg';
 import { Building2, Calendar, ChevronDown, Clock, CreditCard, Star, Trophy, Users } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { useAuth } from '@/context/AuthContext';
+import { getSignedCompanyLogoUrl } from '@/lib/storage';
 import { supabase } from '@/lib/supabase';
 import { ComplianceRow, Report } from '@/types/database';
 
@@ -18,6 +19,7 @@ export default function CompanyAdminDashboardScreen() {
   const company = profile?.companies;
 
   const [refreshing, setRefreshing] = useState(false);
+  const [companyLogoUrl, setCompanyLogoUrl] = useState<string | null>(null);
   const [weeklySeries, setWeeklySeries] = useState<number[]>([0, 0, 0, 0, 0, 0, 0]);
   const [deptSlices, setDeptSlices] = useState<{ name: string; count: number; pct: number }[]>([]);
   const [subPlan, setSubPlan] = useState<{ plan_name: string; end_date: string; status: string } | null>(null);
@@ -27,6 +29,14 @@ export default function CompanyAdminDashboardScreen() {
     pendingReports: 0,
     complianceAvg: 100,
   });
+
+  useEffect(() => {
+    if (!company?.logo_url) {
+      setCompanyLogoUrl(null);
+      return;
+    }
+    getSignedCompanyLogoUrl(company.logo_url).then(setCompanyLogoUrl);
+  }, [company?.logo_url]);
 
   const loadDashboard = useCallback(async () => {
     if (!profile?.company_id) return;
@@ -147,7 +157,15 @@ export default function CompanyAdminDashboardScreen() {
       <View style={styles.header}>
         <View style={styles.companyRow}>
           <View style={styles.logoIconBox}>
-            <Building2 size={22} color="#FFFFFF" />
+            {companyLogoUrl ? (
+              <Image
+                source={{ uri: companyLogoUrl }}
+                style={{ width: 42, height: 42, borderRadius: 12 }}
+                resizeMode="cover"
+              />
+            ) : (
+              <Building2 size={22} color="#FFFFFF" />
+            )}
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.companyName}>{company?.company_name}</Text>

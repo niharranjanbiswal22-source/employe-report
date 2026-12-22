@@ -17,7 +17,7 @@ import { BRAND } from '@/constants/branding';
 import { CompanySocialLinksCard } from '@/components/CompanySocialLinksCard';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
-import { getSignedAvatarUrls } from '@/lib/storage';
+import { getSignedAvatarUrls, getSignedCompanyLogoUrl } from '@/lib/storage';
 import { getLocalDateStr } from '@/lib/validation';
 import { Report } from '@/types/database';
 
@@ -29,6 +29,7 @@ export default function EmployeeHomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [todayReport, setTodayReport] = useState<Report | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [companyLogoUrl, setCompanyLogoUrl] = useState<string | null>(null);
   const [weeklyBars, setWeeklyBars] = useState<number[]>([0, 0, 0, 0, 0, 0, 0]);
   const [stats, setStats] = useState({
     total: 0,
@@ -44,7 +45,7 @@ export default function EmployeeHomeScreen() {
     setRefreshing(true);
     try {
       const monthStart = `${todayStr.slice(0, 7)}-01`;
-      const [{ data: rpts }, avatarMap] = await Promise.all([
+      const [{ data: rpts }, avatarMap, compLogo] = await Promise.all([
         supabase
           .from('reports')
           .select('*')
@@ -55,7 +56,11 @@ export default function EmployeeHomeScreen() {
         profile.avatar_url
           ? getSignedAvatarUrls([profile.avatar_url])
           : Promise.resolve({} as Record<string, string>),
+        profile.companies?.logo_url
+          ? getSignedCompanyLogoUrl(profile.companies.logo_url)
+          : Promise.resolve(null),
       ]);
+      setCompanyLogoUrl(compLogo);
 
       if (profile.avatar_url && avatarMap[profile.avatar_url]) {
         setAvatarUrl(avatarMap[profile.avatar_url]);
@@ -130,6 +135,20 @@ export default function EmployeeHomeScreen() {
           <Pressable onPress={() => router.push('/(employee)/profile')} style={styles.iconBtn}>
             <Menu size={22} color="#FFFFFF" />
           </Pressable>
+          {profile?.companies?.company_name ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, justifyContent: 'center', paddingHorizontal: 8 }}>
+              {companyLogoUrl ? (
+                <Image
+                  source={{ uri: companyLogoUrl }}
+                  style={{ width: 22, height: 22, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.18)' }}
+                  resizeMode="cover"
+                />
+              ) : null}
+              <Text style={{ color: '#E2E8F0', fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
+                {profile.companies.company_name}
+              </Text>
+            </View>
+          ) : null}
           <Pressable
             onPress={() => router.push('/(employee)/notifications')}
             style={styles.iconBtn}
