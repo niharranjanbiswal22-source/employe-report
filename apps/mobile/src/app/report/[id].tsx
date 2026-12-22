@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft, Download, Edit3, FileSpreadsheet, MapPin, Printer } from 'lucide-react-native';
+import { ArrowLeft, Download, Edit3, ExternalLink, FileSpreadsheet, MapPin, Printer } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { Card, PrimaryButton, StatusBadge } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
@@ -257,16 +258,34 @@ export default function ReportDetailsScreen() {
       </Card>
 
       {/* GPS Location */}
-      {report.latitude && report.longitude ? (
+      {report.latitude != null && report.longitude != null ? (
         <Card style={styles.section}>
-          <View style={styles.gpsHeader}>
-            <MapPin size={16} color={BRAND.colors.blue} />
-            <Text style={styles.sectionTitle}>Visit GPS Location</Text>
+          <View style={styles.gpsHeaderRow}>
+            <View style={styles.gpsHeader}>
+              <MapPin size={16} color={BRAND.colors.blue} />
+              <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Visit GPS Location</Text>
+            </View>
+            <Pressable
+              onPress={() => {
+                const mapUrl = `https://www.google.com/maps/search/?api=1&query=${report.latitude},${report.longitude}`;
+                Linking.openURL(mapUrl).catch(() =>
+                  showAlert('Unable to Open Map', 'Could not open map for this location.')
+                );
+              }}
+              style={({ pressed }) => [styles.viewMapBtn, pressed && { opacity: 0.85 }]}
+            >
+              <Text style={styles.viewMapText}>View</Text>
+              <ExternalLink size={13} color="#FFFFFF" />
+            </Pressable>
           </View>
           <Text style={styles.meta}>
             Coordinates: {report.latitude.toFixed(5)}, {report.longitude.toFixed(5)}
           </Text>
-          <Text style={styles.meta}>{report.location_address}</Text>
+          {report.location_address &&
+          report.location_address.trim() !==
+            `${report.latitude.toFixed(5)}, ${report.longitude.toFixed(5)}` ? (
+            <Text style={styles.meta}>{report.location_address}</Text>
+          ) : null}
         </Card>
       ) : null}
 
@@ -394,7 +413,27 @@ const styles = StyleSheet.create({
   detailRow: { marginBottom: 10 },
   detailLabel: { fontSize: 11, fontWeight: '700', color: BRAND.colors.textMuted, textTransform: 'uppercase' },
   detailVal: { fontSize: 14, color: BRAND.colors.text, marginTop: 2, lineHeight: 20 },
+  gpsHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
   gpsHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  viewMapBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: BRAND.colors.blue,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  viewMapText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
   galleryItem: { marginBottom: 12 },
   galleryImg: { width: '100%', height: 210, borderRadius: 12, backgroundColor: '#F1F5F9' },
   galleryDesc: { fontSize: 12, color: BRAND.colors.textMuted, marginTop: 4 },
