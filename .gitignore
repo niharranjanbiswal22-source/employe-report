@@ -7,6 +7,9 @@ build/
 .env.local
 .env.production
 *.jks
+*.keystore
+release-keys/
+release-builds/
 *.p8
 *.p12
 *.key
