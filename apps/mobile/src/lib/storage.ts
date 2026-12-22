@@ -67,14 +67,20 @@ async function compressWebImageBlob(uri: string): Promise<Blob> {
         canvas.toBlob(
           (compressedBlob) => {
             URL.revokeObjectURL(objUrl);
-            if (compressedBlob && compressedBlob.size < originalBlob.size) {
+            const origType = (originalBlob.type || '').toLowerCase();
+            const isStandardType =
+              origType === 'image/jpeg' ||
+              origType === 'image/jpg' ||
+              origType === 'image/png' ||
+              origType === 'image/webp';
+            if (compressedBlob && (compressedBlob.size < originalBlob.size || !isStandardType)) {
               resolve(compressedBlob);
             } else {
               resolve(originalBlob);
             }
           },
           'image/jpeg',
-          0.7
+          0.75
         );
       } catch {
         URL.revokeObjectURL(objUrl);

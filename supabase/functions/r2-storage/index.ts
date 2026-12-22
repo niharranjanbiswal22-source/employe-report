@@ -12,6 +12,8 @@ const ALLOWED_IMAGE_TYPES = new Set([
   'image/jpg',
   'image/png',
   'image/webp',
+  'image/avif',
+  'image/gif',
 ]);
 const ALLOWED_VIDEO_TYPES = new Set([
   'video/mp4',
