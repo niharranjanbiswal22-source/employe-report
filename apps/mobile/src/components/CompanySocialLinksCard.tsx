@@ -1,6 +1,5 @@
-import React from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import React, { useState } from 'react';
+import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ExternalLink, Globe, Link2 } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { Company } from '@/types/database';
@@ -13,60 +12,43 @@ export function normalizeExternalUrl(raw?: string | null): string | null {
   return `https://${trimmed}`;
 }
 
-const InstagramOfficialIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24">
-    <Defs>
-      <LinearGradient id="igGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-        <Stop offset="0%" stopColor="#F58529" />
-        <Stop offset="35%" stopColor="#DD2A7B" />
-        <Stop offset="70%" stopColor="#8134AF" />
-        <Stop offset="100%" stopColor="#515BD4" />
-      </LinearGradient>
-    </Defs>
-    <Rect x="2" y="2" width="20" height="20" rx="6" fill="url(#igGrad)" />
-    <Rect
-      x="6.2"
-      y="6.2"
-      width="11.6"
-      height="11.6"
-      rx="3.4"
-      stroke="#FFFFFF"
-      strokeWidth="1.7"
-      fill="none"
-    />
-    <Circle cx="12" cy="12" r="2.8" stroke="#FFFFFF" strokeWidth="1.7" fill="none" />
-    <Circle cx="15.8" cy="8.2" r="0.95" fill="#FFFFFF" />
-  </Svg>
-);
+function extractDomain(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname || null;
+  } catch {
+    return null;
+  }
+}
 
-const FacebookOfficialIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24">
-    <Circle cx="12" cy="12" r="10.5" fill="#1877F2" />
-    <Path
-      d="M15.4 12.6L15.9 9.7H13.1V7.8C13.1 7.0 13.5 6.2 14.8 6.2H16.1V3.7C16.1 3.7 14.9 3.5 13.8 3.5C11.4 3.5 9.9 4.9 9.9 7.5V9.7H7.3V12.6H9.9V19.6C10.5 19.7 11.1 19.8 11.7 19.8C12.2 19.8 12.7 19.7 13.1 19.6V12.6H15.4Z"
-      fill="#FFFFFF"
-    />
-  </Svg>
-);
+function getGoogleFaviconUrl(domain: string): string {
+  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`;
+}
 
-const LinkedInOfficialIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24">
-    <Rect x="2" y="2" width="20" height="20" rx="4.5" fill="#0A66C2" />
-    <Circle cx="7.4" cy="7.6" r="1.45" fill="#FFFFFF" />
-    <Rect x="6.15" y="10.3" width="2.5" height="7.7" rx="0.4" fill="#FFFFFF" />
-    <Path
-      d="M10.7 10.3H13.1V11.35C13.55 10.65 14.45 10.05 15.7 10.05C17.85 10.05 18.75 11.45 18.75 13.7V18H16.25V14.15C16.25 13.05 15.95 12.3 14.9 12.3C13.8 12.3 13.2 13.05 13.2 14.15V18H10.7V10.3Z"
-      fill="#FFFFFF"
-    />
-  </Svg>
-);
+const GoogleBrandIcon: React.FC<{
+  domain: string | null;
+  fallback: 'globe' | 'link';
+  size?: number;
+}> = ({ domain, fallback, size = 24 }) => {
+  const [failed, setFailed] = useState(false);
 
-const YouTubeOfficialIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24">
-    <Rect x="1.5" y="4.5" width="21" height="15" rx="4.2" fill="#FF0000" />
-    <Path d="M10 8.8L16 12L10 15.2V8.8Z" fill="#FFFFFF" />
-  </Svg>
-);
+  if (!domain || failed) {
+    return fallback === 'globe' ? (
+      <Globe size={size - 2} color="#2563EB" />
+    ) : (
+      <Link2 size={size - 2} color="#0F172A" />
+    );
+  }
+
+  return (
+    <Image
+      source={{ uri: getGoogleFaviconUrl(domain) }}
+      style={{ width: size, height: size, borderRadius: 6 }}
+      resizeMode="contain"
+      onError={() => setFailed(true)}
+    />
+  );
+};
 
 interface Props {
   company?: Pick<
@@ -95,7 +77,8 @@ export const CompanySocialLinksCard: React.FC<Props> = ({
       key: 'website',
       label: 'Website',
       url: normalizeExternalUrl(company.website),
-      icon: <Globe size={22} color="#2563EB" />,
+      domain: null as string | null,
+      fallback: 'globe' as const,
       bg: '#EFF6FF',
       border: '#BFDBFE',
     },
@@ -103,7 +86,8 @@ export const CompanySocialLinksCard: React.FC<Props> = ({
       key: 'instagram',
       label: 'Instagram',
       url: normalizeExternalUrl(company.instagram_url),
-      icon: <InstagramOfficialIcon size={24} />,
+      domain: 'instagram.com',
+      fallback: 'link' as const,
       bg: '#FDF2F8',
       border: '#FBCFE8',
     },
@@ -111,7 +95,8 @@ export const CompanySocialLinksCard: React.FC<Props> = ({
       key: 'facebook',
       label: 'Facebook',
       url: normalizeExternalUrl(company.facebook_url),
-      icon: <FacebookOfficialIcon size={24} />,
+      domain: 'facebook.com',
+      fallback: 'link' as const,
       bg: '#EFF6FF',
       border: '#BFDBFE',
     },
@@ -119,7 +104,8 @@ export const CompanySocialLinksCard: React.FC<Props> = ({
       key: 'linkedin',
       label: 'LinkedIn',
       url: normalizeExternalUrl(company.linkedin_url),
-      icon: <LinkedInOfficialIcon size={24} />,
+      domain: 'linkedin.com',
+      fallback: 'link' as const,
       bg: '#EFF6FF',
       border: '#93C5FD',
     },
@@ -127,11 +113,17 @@ export const CompanySocialLinksCard: React.FC<Props> = ({
       key: 'youtube',
       label: 'YouTube',
       url: normalizeExternalUrl(company.youtube_url),
-      icon: <YouTubeOfficialIcon size={24} />,
+      domain: 'youtube.com',
+      fallback: 'link' as const,
       bg: '#FEF2F2',
       border: '#FECACA',
     },
-  ].filter((item): item is typeof item & { url: string } => Boolean(item.url));
+  ]
+    .filter((item): item is typeof item & { url: string } => Boolean(item.url))
+    .map((item) => ({
+      ...item,
+      domain: item.domain ?? extractDomain(item.url),
+    }));
 
   const customItems = (Array.isArray(company.other_links) ? company.other_links : [])
     .map((entry, idx) => {
@@ -142,7 +134,8 @@ export const CompanySocialLinksCard: React.FC<Props> = ({
         key: `other_${idx}_${lbl}`,
         label: lbl,
         url: normalized,
-        icon: <Link2 size={20} color="#0F172A" />,
+        domain: extractDomain(normalized),
+        fallback: 'link' as const,
         bg: '#F8FAFC',
         border: '#CBD5E1',
       };
@@ -190,7 +183,7 @@ export const CompanySocialLinksCard: React.FC<Props> = ({
               pressed && { opacity: 0.8 },
             ]}
           >
-            {item.icon}
+            <GoogleBrandIcon domain={item.domain} fallback={item.fallback} size={24} />
             <Text style={styles.linkLabel} numberOfLines={1}>
               {item.label}
             </Text>
