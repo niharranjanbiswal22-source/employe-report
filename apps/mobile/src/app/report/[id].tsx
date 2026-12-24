@@ -108,6 +108,8 @@ export default function ReportDetailsScreen() {
   const handleGoBack = () => {
     if (router.canGoBack()) {
       router.back();
+    } else if (profile?.role === 'super_admin') {
+      router.replace('/(super-admin)');
     } else if (profile?.role === 'company_admin') {
       router.replace('/(company-admin)/reports');
     } else {
@@ -131,7 +133,7 @@ export default function ReportDetailsScreen() {
     );
   }
 
-  const isCompanyAdmin = profile?.role === 'company_admin';
+  const isCompanyAdmin = profile?.role === 'company_admin' || profile?.role === 'super_admin';
   const canEmployeeEdit =
     profile?.role === 'employee' &&
     report.employee_id === profile.id &&

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Building2, Users, FileText, CreditCard, Globe, Phone, Mail, MapPin, Link2, Banknote, Copy } from 'lucide-react';
+import { X, Building2, Users, FileText, CreditCard, Globe, Phone, Mail, MapPin, Link2, Banknote, Copy, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Company, PaymentTransaction, Profile, Subscription } from '../types/database';
 import { formatCurrencyAmount } from '../lib/billing';
@@ -30,13 +30,44 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
   const [billingNotice, setBillingNotice] = useState<string | null>(null);
   const [billingBusy, setBillingBusy] = useState(false);
   const [companyTxs, setCompanyTxs] = useState<PaymentTransaction[]>([]);
+  const [companyReports, setCompanyReports] = useState<Array<{
+    id: string;
+    report_code: string;
+    report_date: string;
+    customer_name: string | null;
+    work_summary: string | null;
+    status: string;
+    latitude: number | null;
+    longitude: number | null;
+  }>>([]);
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editWebsite, setEditWebsite] = useState('');
+  const [editInstagram, setEditInstagram] = useState('');
+  const [editFacebook, setEditFacebook] = useState('');
+  const [editLinkedin, setEditLinkedin] = useState('');
+  const [editYoutube, setEditYoutube] = useState('');
+  const [editNoticeTitle, setEditNoticeTitle] = useState('');
+  const [editNoticeMsg, setEditNoticeMsg] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileNotice, setProfileNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (!company) return;
+    setEditName(company.company_name ?? '');
+    setEditPhone(company.company_phone ?? '');
+    setEditWebsite(company.website ?? '');
+    setEditInstagram(company.instagram_url ?? '');
+    setEditFacebook(company.facebook_url ?? '');
+    setEditLinkedin(company.linkedin_url ?? '');
+    setEditYoutube(company.youtube_url ?? '');
+    setEditNoticeTitle(company.notice_title ?? '');
+    setEditNoticeMsg(company.notice_message ?? '');
+    setProfileNotice(null);
     let active = true;
 
     (async () => {
-      const [{ data: memData }, { count: rptCount }, { data: subData }, { data: txData }] = await Promise.all([
+      const [{ data: memData }, { count: rptCount }, { data: subData }, { data: txData }, { data: rptList }] = await Promise.all([
         supabase
           .from('profiles')
           .select('*')
@@ -59,12 +90,19 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
           .eq('company_id', company.id)
           .order('created_at', { ascending: false })
           .limit(25),
+        supabase
+          .from('reports')
+          .select('id, report_code, report_date, customer_name, work_summary, status, latitude, longitude')
+          .eq('company_id', company.id)
+          .order('created_at', { ascending: false })
+          .limit(25),
       ]);
 
       if (!active) return;
       setMembers((memData ?? []) as Profile[]);
       setReportCount(rptCount ?? 0);
       setCompanyTxs((txData ?? []) as PaymentTransaction[]);
+      setCompanyReports(rptList ?? []);
       if (subData) {
         setSubscription(subData as Subscription);
         setPlanName(subData.plan_name);
@@ -83,6 +121,107 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
 
   const admins = members.filter((m) => m.role === 'company_admin');
   const employees = members.filter((m) => m.role === 'employee');
+
+  const handleSaveCompanyProfile = async () => {
+    setSavingProfile(true);
+    setProfileNotice(null);
+    try {
+      const noticeClean = editNoticeMsg.trim() || null;
+      const { error } = await supabase
+        .from('companies')
+        .update({
+          company_name: editName.trim() || company.company_name,
+          company_phone: editPhone.trim(),
+          website: editWebsite.trim() || null,
+          instagram_url: editInstagram.trim() || null,
+          facebook_url: editFacebook.trim() || null,
+          linkedin_url: editLinkedin.trim() || null,
+          youtube_url: editYoutube.trim() || null,
+          notice_title: editNoticeTitle.trim() || null,
+          notice_message: noticeClean,
+          notice_updated_at: noticeClean ? new Date().toISOString() : null,
+        })
+        .eq('id', company.id);
+      if (error) {
+        setProfileNotice(error.message);
+        return;
+      }
+      setProfileNotice('Company profile, social links & notice board saved.');
+      onRefresh();
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleClearBanner = async () => {
+    setSavingProfile(true);
+    setProfileNotice(null);
+    try {
+      const { error } = await supabase
+        .from('companies')
+        .update({ banner_media_path: null, banner_media_type: null })
+        .eq('id', company.id);
+      if (error) {
+        setProfileNotice(error.message);
+        return;
+      }
+      setProfileNotice('Ad banner cleared.');
+      onRefresh();
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleMemberStatusChange = async (member: Profile, nextStatus: 'active' | 'blocked') => {
+    const { error } = await supabase
+      .from('profiles')
+      .update({ status: nextStatus })
+      .eq('id', member.id);
+    if (!error) {
+      setMembers((prev) => prev.map((m) => (m.id === member.id ? { ...m, status: nextStatus } : m)));
+      if (nextStatus === 'blocked') {
+        supabase.functions.invoke('admin-actions', {
+          body: { action: 'revoke_user_sessions', profileId: member.id },
+        }).catch(() => {});
+      }
+      onRefresh();
+    }
+  };
+
+  const handleDeleteReport = async (reportId: string) => {
+    const { error } = await supabase.from('reports').delete().eq('id', reportId);
+    if (!error) {
+      setCompanyReports((prev) => prev.filter((r) => r.id !== reportId));
+      setReportCount((c) => Math.max(0, c - 1));
+      onRefresh();
+    }
+  };
+
+  const handleGrantOneYearFree = async () => {
+    setSavingSub(true);
+    setBillingNotice(null);
+    try {
+      const d = new Date();
+      d.setFullYear(d.getFullYear() + 1);
+      const freeEnd = d.toISOString().slice(0, 10);
+      await supabase.functions.invoke('admin-actions', {
+        body: {
+          action: 'update_company_subscription',
+          companyId: company.id,
+          planName: planName === 'FREE_TRIAL' ? 'BUSINESS' : planName,
+          status: 'active',
+          employeeLimit: Math.max(employeeLimit, 100),
+          storageLimitMb: Math.max(storageLimitMb, 10240),
+          endDate: freeEnd,
+        },
+      });
+      setEndDate(freeEnd);
+      setBillingNotice(`Granted 1 year free active access until ${freeEnd}.`);
+      onRefresh();
+    } finally {
+      setSavingSub(false);
+    }
+  };
 
   const handleSaveSubscription = async () => {
     setSavingSub(true);
@@ -292,6 +431,14 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
             >
               {savingSub ? 'Saving...' : 'Update Subscription'}
             </button>
+            <button
+              type="button"
+              disabled={savingSub || billingBusy}
+              onClick={handleGrantOneYearFree}
+              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+            >
+              +1 Year Free
+            </button>
             <select
               value={billingCycle}
               onChange={(e) => setBillingCycle(e.target.value as 'monthly' | 'yearly')}
@@ -379,9 +526,76 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
           </div>
         </div>
 
+        <div className="mt-5 rounded-2xl border border-slate-100 p-4">
+          <h3 className="text-sm font-bold text-[#102B50]">
+            Super Admin Full Control — Profile, Social Links &amp; Notice Board
+          </h3>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="text-xs font-medium text-slate-500">Company Name</label>
+              <input value={editName} onChange={(e) => setEditName(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-500">Phone</label>
+              <input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-500">Website</label>
+              <input value={editWebsite} onChange={(e) => setEditWebsite(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-500">Instagram URL</label>
+              <input value={editInstagram} onChange={(e) => setEditInstagram(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-500">Facebook URL</label>
+              <input value={editFacebook} onChange={(e) => setEditFacebook(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-500">LinkedIn URL</label>
+              <input value={editLinkedin} onChange={(e) => setEditLinkedin(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-500">YouTube URL</label>
+              <input value={editYoutube} onChange={(e) => setEditYoutube(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-500">Notice Title</label>
+              <input value={editNoticeTitle} onChange={(e) => setEditNoticeTitle(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-xs font-medium text-slate-500">Notice Message</label>
+              <textarea rows={2} value={editNoticeMsg} onChange={(e) => setEditNoticeMsg(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={savingProfile}
+              onClick={handleSaveCompanyProfile}
+              className="rounded-xl bg-[#102B50] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1a3f75] disabled:opacity-60"
+            >
+              {savingProfile ? 'Saving...' : 'Save Company Details'}
+            </button>
+            {company.banner_media_path && (
+              <button
+                type="button"
+                disabled={savingProfile}
+                onClick={handleClearBanner}
+                className="rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-600 hover:bg-red-100 disabled:opacity-60"
+              >
+                Remove Ad Banner
+              </button>
+            )}
+            {profileNotice && (
+              <span className="text-xs font-medium text-emerald-700">{profileNotice}</span>
+            )}
+          </div>
+        </div>
+
         <div className="mt-5">
           <h3 className="text-sm font-bold text-[#102B50]">Company Employees & Admins ({members.length})</h3>
-          <div className="mt-2 max-h-48 overflow-y-auto rounded-2xl border border-slate-100">
+          <div className="mt-2 max-h-52 overflow-y-auto rounded-2xl border border-slate-100">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-500">
                 <tr>
@@ -389,6 +603,7 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
                   <th className="px-3 py-2">ID</th>
                   <th className="px-3 py-2">Role</th>
                   <th className="px-3 py-2">Status</th>
+                  <th className="px-3 py-2 text-right">Control</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -398,8 +613,85 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
                     <td className="px-3 py-2 text-slate-500">{m.employee_id ?? '—'}</td>
                     <td className="px-3 py-2 uppercase text-slate-600">{m.role}</td>
                     <td className="px-3 py-2 font-semibold text-slate-700">{m.status}</td>
+                    <td className="px-3 py-2 text-right">
+                      {m.status === 'active' ? (
+                        <button
+                          type="button"
+                          onClick={() => handleMemberStatusChange(m, 'blocked')}
+                          className="rounded-lg bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-100"
+                        >
+                          Block
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleMemberStatusChange(m, 'active')}
+                          className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                        >
+                          Activate
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="mt-5">
+          <h3 className="text-sm font-bold text-[#102B50]">Recent Company Reports ({companyReports.length})</h3>
+          <div className="mt-2 max-h-52 overflow-y-auto rounded-2xl border border-slate-100">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500">
+                <tr>
+                  <th className="px-3 py-2">Date</th>
+                  <th className="px-3 py-2">Code</th>
+                  <th className="px-3 py-2">Summary</th>
+                  <th className="px-3 py-2">GPS</th>
+                  <th className="px-3 py-2 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {companyReports.map((r) => (
+                  <tr key={r.id}>
+                    <td className="px-3 py-2 text-slate-500">{r.report_date}</td>
+                    <td className="px-3 py-2 font-semibold text-[#102B50]">{r.report_code}</td>
+                    <td className="max-w-[200px] truncate px-3 py-2 text-slate-700">
+                      {r.work_summary || r.customer_name || '—'}
+                    </td>
+                    <td className="px-3 py-2">
+                      {r.latitude != null && r.longitude != null ? (
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${r.latitude},${r.longitude}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-semibold text-[#2563EB] hover:underline"
+                        >
+                          View Map
+                        </a>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteReport(r.id)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-100"
+                      >
+                        <Trash2 className="h-3 w-3" /> Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {companyReports.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-3 py-4 text-center text-slate-400">
+                      No reports submitted yet.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

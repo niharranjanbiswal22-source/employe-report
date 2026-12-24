@@ -305,7 +305,7 @@ export default function CompanyAdminSubscriptionScreen() {
   const currency = gateway?.currency || 'INR';
   const paidPlans = plans.filter((p) => p.plan_code !== 'FREE_TRIAL');
 
-  if (profile?.role !== 'company_admin') {
+  if (!['company_admin', 'super_admin'].includes(profile?.role ?? '')) {
     return null;
   }
 

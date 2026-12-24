@@ -13,7 +13,17 @@ export interface Company {
   state: string;
   country: string;
   website: string | null;
+  instagram_url?: string | null;
+  facebook_url?: string | null;
+  linkedin_url?: string | null;
+  youtube_url?: string | null;
+  other_links?: Array<{ label: string; url: string }> | null;
   logo_url: string | null;
+  notice_title?: string | null;
+  notice_message?: string | null;
+  notice_updated_at?: string | null;
+  banner_media_path?: string | null;
+  banner_media_type?: 'image' | 'video' | null;
   status: CompanyStatus;
   rejection_reason: string | null;
   created_at: string;

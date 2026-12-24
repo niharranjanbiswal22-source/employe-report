@@ -16,10 +16,21 @@ export default function SuperAdminSettingsMobile() {
   const [rzpCurrency, setRzpCurrency] = useState('INR');
   const [rzpKeyId, setRzpKeyId] = useState('');
   const [rzpSecretConfigured, setRzpSecretConfigured] = useState(false);
+  const [supportWhatsapp, setSupportWhatsapp] = useState('9556637112');
 
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    supabase
+      .from('platform_settings')
+      .select('setting_value')
+      .eq('setting_key', 'support_contact')
+      .maybeSingle()
+      .then(({ data }) => {
+        const cfg = (data?.setting_value ?? {}) as Record<string, string>;
+        if (cfg.whatsapp) setSupportWhatsapp(String(cfg.whatsapp));
+      });
+
     supabase
       .from('platform_settings')
       .select('setting_value')
@@ -87,6 +98,30 @@ export default function SuperAdminSettingsMobile() {
     }
   };
 
+  const saveSupportWhatsapp = async () => {
+    setSaving(true);
+    try {
+      const cleaned = supportWhatsapp.replace(/\D/g, '');
+      if (!cleaned) {
+        showAlert('Invalid Number', 'Enter a valid WhatsApp support number.');
+        return;
+      }
+      await supabase.from('platform_settings').upsert(
+        {
+          setting_key: 'support_contact',
+          setting_value: {
+            whatsapp: cleaned,
+            label: 'EMPLOYE REPORT Support',
+          },
+        },
+        { onConflict: 'setting_key' }
+      );
+      showAlert('Saved', `WhatsApp support number updated to ${cleaned}.`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <ScrollView style={styles.page} contentContainerStyle={{ padding: 16, gap: 14 }}>
       <Card>
@@ -120,6 +155,18 @@ export default function SuperAdminSettingsMobile() {
         <FieldInput label="Template ID" value={templateId} onChangeText={setTemplateId} placeholder="template_..." />
         <FieldInput label="Public Key" value={publicKey} onChangeText={setPublicKey} />
         <PrimaryButton title="Save EmailJS Config" loading={saving} onPress={saveEmailJs} />
+      </Card>
+
+      <Card>
+        <Text style={styles.heading}>Support Contact (WhatsApp)</Text>
+        <FieldInput
+          label="WhatsApp Number (digits only)"
+          value={supportWhatsapp}
+          onChangeText={setSupportWhatsapp}
+          keyboardType="phone-pad"
+          placeholder="9556637112"
+        />
+        <PrimaryButton title="Save WhatsApp Number" loading={saving} onPress={saveSupportWhatsapp} />
       </Card>
 
       <PrimaryButton title="Logout" variant="danger" onPress={signOut} />

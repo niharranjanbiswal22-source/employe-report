@@ -40,6 +40,10 @@ Deno.serve(async (req) => {
         'reactivate_company',
         'deactivate_company',
         'update_company_subscription',
+        'update_company_profile',
+        'update_member_status',
+        'delete_report',
+        'delete_company',
         'revoke_user_sessions',
         'update_subscription_plan',
       ].includes(action)
@@ -250,6 +254,110 @@ Deno.serve(async (req) => {
         return jsonResponse({ success: true });
       }
 
+      if (action === 'update_company_profile') {
+        const companyId = sanitizeText(body.companyId, 60);
+        if (!companyId) return jsonResponse({ error: 'Missing companyId.' }, 400);
+        const updates: Record<string, unknown> = {};
+        if (typeof body.company_name === 'string' && body.company_name.trim()) updates.company_name = sanitizeText(body.company_name, 160);
+        if (typeof body.company_phone === 'string') updates.company_phone = sanitizeText(body.company_phone, 40);
+        if (typeof body.address === 'string') updates.address = sanitizeText(body.address, 300);
+        if (typeof body.city === 'string') updates.city = sanitizeText(body.city, 100);
+        if (typeof body.state === 'string') updates.state = sanitizeText(body.state, 100);
+        if (typeof body.country === 'string') updates.country = sanitizeText(body.country, 80);
+        if ('website' in body) updates.website = sanitizeText(body.website, 300) || null;
+        if ('instagram_url' in body) updates.instagram_url = sanitizeText(body.instagram_url, 300) || null;
+        if ('facebook_url' in body) updates.facebook_url = sanitizeText(body.facebook_url, 300) || null;
+        if ('linkedin_url' in body) updates.linkedin_url = sanitizeText(body.linkedin_url, 300) || null;
+        if ('youtube_url' in body) updates.youtube_url = sanitizeText(body.youtube_url, 300) || null;
+        if (Array.isArray(body.other_links)) updates.other_links = body.other_links;
+        if ('notice_title' in body) updates.notice_title = sanitizeText(body.notice_title, 160) || null;
+        if ('notice_message' in body) {
+          const msg = sanitizeText(body.notice_message, 2000) || null;
+          updates.notice_message = msg;
+          updates.notice_updated_at = msg ? new Date().toISOString() : null;
+        }
+        if (body.clear_banner === true) {
+          updates.banner_media_path = null;
+          updates.banner_media_type = null;
+        }
+        const { data: updated, error: updErr } = await serviceClient
+          .from('companies')
+          .update(updates)
+          .eq('id', companyId)
+          .select('*')
+          .single();
+        if (updErr) return jsonResponse({ error: updErr.message }, 400);
+        await writeAuditLog(serviceClient, {
+          company_id: companyId,
+          user_id: caller.id,
+          action: 'COMPANY_PROFILE_UPDATED_BY_SUPER_ADMIN',
+          entity_type: 'company',
+          entity_id: companyId,
+          details: updates,
+        });
+        return jsonResponse({ success: true, company: updated });
+      }
+
+      if (action === 'update_member_status') {
+        const targetId = sanitizeText(body.profileId, 60);
+        const status = sanitizeText(body.status, 30);
+        if (!['active', 'blocked', 'deactivated', 'rejected', 'pending_approval'].includes(status)) {
+          return jsonResponse({ error: 'Invalid status.' }, 400);
+        }
+        const { data: target, error: tErr } = await serviceClient
+          .from('profiles')
+          .select('id, auth_user_id, company_id, email, role')
+          .eq('id', targetId)
+          .single();
+        if (tErr || !target) return jsonResponse({ error: 'User not found.' }, 404);
+        if (target.role === 'super_admin' && target.id !== caller.id && status !== 'active') {
+          return jsonResponse({ error: 'Cannot block another Super Admin.' }, 403);
+        }
+        await serviceClient.from('profiles').update({ status }).eq('id', targetId);
+        if (['blocked', 'deactivated', 'rejected'].includes(status)) {
+          await serviceClient.auth.admin.signOut(target.auth_user_id, 'global').catch(() => {});
+        }
+        await writeAuditLog(serviceClient, {
+          company_id: target.company_id,
+          user_id: caller.id,
+          action: 'MEMBER_STATUS_UPDATED',
+          entity_type: 'profile',
+          entity_id: targetId,
+          details: { status, target_email: target.email },
+        });
+        return jsonResponse({ success: true, status });
+      }
+
+      if (action === 'delete_report') {
+        const reportId = sanitizeText(body.reportId, 60);
+        const { error: delErr } = await serviceClient.from('reports').delete().eq('id', reportId);
+        if (delErr) return jsonResponse({ error: delErr.message }, 400);
+        await writeAuditLog(serviceClient, {
+          company_id: null,
+          user_id: caller.id,
+          action: 'REPORT_DELETED',
+          entity_type: 'report',
+          entity_id: reportId,
+          details: {},
+        });
+        return jsonResponse({ success: true });
+      }
+
+      if (action === 'delete_company') {
+        const companyId = sanitizeText(body.companyId, 60);
+        const { error: delErr } = await serviceClient.from('companies').delete().eq('id', companyId);
+        if (delErr) return jsonResponse({ error: delErr.message }, 400);
+        await writeAuditLog(serviceClient, {
+          company_id: null,
+          user_id: caller.id,
+          action: 'COMPANY_DELETED',
+          entity_type: 'company',
+          entity_id: companyId,
+          details: {},
+        });
+        return jsonResponse({ success: true });
+      }
+
       if (action === 'revoke_user_sessions') {
         const targetProfileId = sanitizeText(body.profileId, 60);
         const { data: target } = await serviceClient
@@ -278,13 +386,40 @@ Deno.serve(async (req) => {
     }
 
     // =========================================================================
-    // COMPANY ADMIN ACTIONS (Strictly isolated to caller.company_id)
+    // COMPANY ADMIN & SUPER ADMIN ACTIONS
+    // Super Admin has full control across all companies; Company Admin is
+    // strictly isolated to their own active caller.company_id.
     // =========================================================================
-    if (caller.role !== 'company_admin' || !caller.company_id || caller.companies?.status !== 'active') {
-      return jsonResponse({ error: 'Forbidden: Active Company Admin privileges required' }, 403);
+    const isSuperAdmin = caller.role === 'super_admin';
+    if (
+      !isSuperAdmin &&
+      (caller.role !== 'company_admin' || !caller.company_id || caller.companies?.status !== 'active')
+    ) {
+      return jsonResponse({ error: 'Forbidden: Active Admin privileges required' }, 403);
     }
 
-    const companyId = caller.company_id as string;
+    const requestedCompanyId = sanitizeText(body.companyId, 60);
+    let companyId = (isSuperAdmin && requestedCompanyId ? requestedCompanyId : caller.company_id) as string;
+
+    if (isSuperAdmin && !companyId) {
+      const lookupProfileId = sanitizeText(body.profileId, 60);
+      const lookupReportId = sanitizeText(body.reportId, 60);
+      if (lookupProfileId) {
+        const { data: tp } = await serviceClient
+          .from('profiles')
+          .select('company_id')
+          .eq('id', lookupProfileId)
+          .maybeSingle();
+        if (tp?.company_id) companyId = tp.company_id;
+      } else if (lookupReportId) {
+        const { data: tr } = await serviceClient
+          .from('reports')
+          .select('company_id')
+          .eq('id', lookupReportId)
+          .maybeSingle();
+        if (tr?.company_id) companyId = tr.company_id;
+      }
+    }
 
     if (action === 'create_company_member') {
       const fullName = sanitizeText(body.fullName, 120);
