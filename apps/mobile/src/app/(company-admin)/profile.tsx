@@ -686,6 +686,50 @@ export default function CompanyAdminProfileSettingsScreen() {
         />
       </Card>
 
+      <Card style={styles.section}>
+        <Text style={styles.heading}>Legal &amp; Account Deletion</Text>
+        <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
+          <PrimaryButton
+            title="Privacy Policy"
+            variant="outline"
+            onPress={() => router.push('/privacy')}
+            style={{ flex: 1 }}
+          />
+          <PrimaryButton
+            title="Terms & Conditions"
+            variant="outline"
+            onPress={() => router.push('/terms')}
+            style={{ flex: 1 }}
+          />
+        </View>
+        <PrimaryButton
+          title="Request Account Deletion"
+          variant="outline"
+          loading={busy}
+          onPress={async () => {
+            if (!profile) return;
+            setBusy(true);
+            try {
+              const { error } = await supabase.from('support_requests').insert({
+                company_id: profile.company_id,
+                user_id: profile.id,
+                subject: 'Account Deletion Request',
+                message: `Company Admin ${profile.full_name} (${profile.email}) requested account/workspace deletion from the mobile app.`,
+              });
+              if (error) throw error;
+              showAlert(
+                'Request Submitted',
+                'Your account deletion request has been logged. Platform support (niharbiswal955@gmail.com) will process it promptly.'
+              );
+            } catch (err) {
+              showAlert('Error', err instanceof Error ? err.message : 'Unable to submit request.');
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      </Card>
+
       <PrimaryButton title="Logout" variant="danger" onPress={signOut} />
     </ScrollView>
   );

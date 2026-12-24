@@ -20,14 +20,15 @@ export default function PrivacyPolicyScreen() {
           <ShieldCheck size={24} color={BRAND.colors.blue} />
           <Text style={styles.title}>Privacy Policy — EMPLOYE REPORT</Text>
         </View>
-        <Text style={styles.updated}>Effective Date: December 21, 2026</Text>
+        <Text style={styles.updated}>Effective Date: December 24, 2026</Text>
 
         <Text style={styles.sectionTitle}>1. Information We Collect</Text>
         <Text style={styles.body}>
           EMPLOYE REPORT collects only information required to provide multi-company daily work reporting:
           account profile details (name, email, phone, designation, employee ID, company association),
-          daily work reports, optional customer visit details, optional uploaded photos, and optional GPS
-          visit coordinates when explicitly attached to a report.
+          daily work reports, optional customer visit details, optional uploaded photos, optional GPS
+          visit coordinates when explicitly attached to a report, and company-managed content such as
+          notice board messages, optional 16:9 advertisement banners (image/video), and official social links.
         </Text>
 
         <Text style={styles.sectionTitle}>2. Camera, Photos & Location Permissions</Text>
@@ -46,10 +47,17 @@ export default function PrivacyPolicyScreen() {
           Company subscription payments are processed securely via Razorpay. EMPLOYE REPORT does not store full credit/debit card numbers, CVVs, or UPI PINs on our servers.
         </Text>
 
-        <Text style={styles.sectionTitle}>5. Account Deletion & Support Contact</Text>
+        <Text style={styles.sectionTitle}>5. Account Deletion &amp; Support Contact</Text>
         <Text style={styles.body}>
-          Company Admins and employees can request account deactivation or data deletion anytime by contacting their Company Admin or reaching Platform Support directly:
+          Users can submit an in-app Account Deletion Request anytime from Profile → Settings → &quot;Request Account Deletion&quot;.
+          Requests are processed promptly by your Company Admin / Platform Owner. You may also contact Platform Support directly:
         </Text>
+        <Pressable
+          onPress={() => Linking.openURL('mailto:niharbiswal955@gmail.com?subject=EMPLOYE%20REPORT%20Account%20Deletion%20%2F%20Privacy%20Inquiry')}
+          style={[styles.contactBtn, { backgroundColor: BRAND.colors.blue }]}
+        >
+          <Text style={styles.contactBtnText}>Support Email: niharbiswal955@gmail.com</Text>
+        </Pressable>
         <Pressable
           onPress={() => openWhatsAppSupport({ phone: DEFAULT_SUPPORT_WHATSAPP, subject: 'Privacy / Account Deletion Inquiry' })}
           style={styles.contactBtn}

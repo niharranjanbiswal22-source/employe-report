@@ -328,23 +328,59 @@ export default function EmployeeProfileScreen() {
           )}
 
           {activeModal === 'settings' && (
-            <Card>
-              <FieldInput
-                label="Mobile Number"
-                value={phone}
-                onChangeText={setPhone}
-                keyboardType="phone-pad"
-              />
-              <View style={styles.switchRow}>
-                <Text style={styles.switchLbl}>Push Notifications</Text>
-                <Switch value={pushPref} onValueChange={setPushPref} />
-              </View>
-              <View style={styles.switchRow}>
-                <Text style={styles.switchLbl}>Daily Report Reminders</Text>
-                <Switch value={reminderPref} onValueChange={setReminderPref} />
-              </View>
-              <PrimaryButton title="Save Settings" loading={busy} onPress={handleSaveSettings} />
-            </Card>
+            <View style={{ gap: 14 }}>
+              <Card>
+                <FieldInput
+                  label="Mobile Number"
+                  value={phone}
+                  onChangeText={setPhone}
+                  keyboardType="phone-pad"
+                />
+                <View style={styles.switchRow}>
+                  <Text style={styles.switchLbl}>Push Notifications</Text>
+                  <Switch value={pushPref} onValueChange={setPushPref} />
+                </View>
+                <View style={styles.switchRow}>
+                  <Text style={styles.switchLbl}>Daily Report Reminders</Text>
+                  <Switch value={reminderPref} onValueChange={setReminderPref} />
+                </View>
+                <PrimaryButton title="Save Settings" loading={busy} onPress={handleSaveSettings} />
+              </Card>
+
+              <Card>
+                <Text style={styles.aboutHeading}>Account Deletion</Text>
+                <Text style={[styles.aboutText, { marginBottom: 10 }]}>
+                  Need to permanently delete your account and personal profile data? Submit an official deletion request to our support team (niharbiswal955@gmail.com).
+                </Text>
+                <PrimaryButton
+                  title="Request Account Deletion"
+                  variant="danger"
+                  loading={busy}
+                  onPress={async () => {
+                    if (!profile) return;
+                    setBusy(true);
+                    try {
+                      const { error } = await supabase.from('support_requests').insert({
+                        company_id: profile.company_id,
+                        user_id: profile.id,
+                        subject: 'Account Deletion Request',
+                        message: `User ${profile.full_name} (${profile.email}) requested account and data deletion from the mobile app.`,
+                      });
+                      if (error) throw error;
+                      setActiveModal(null);
+                      showAlert(
+                        'Request Submitted',
+                        'Your account deletion request has been logged. Our team (niharbiswal955@gmail.com) will process it promptly.'
+                      );
+                    } catch (err) {
+                      showAlert('Error', err instanceof Error ? err.message : 'Unable to submit deletion request.');
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                />
+              </Card>
+            </View>
           )}
 
           {activeModal === 'about' && (
@@ -356,7 +392,28 @@ export default function EmployeeProfileScreen() {
                 {'\n'}Company: {profile?.companies?.company_name}
                 {'\n'}Company Code: {profile?.companies?.company_code ?? '—'}
                 {'\n'}Email: {profile?.email}
+                {'\n'}Support: niharbiswal955@gmail.com
               </Text>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                <PrimaryButton
+                  title="Privacy Policy"
+                  variant="outline"
+                  onPress={() => {
+                    setActiveModal(null);
+                    router.push('/privacy');
+                  }}
+                  style={{ flex: 1 }}
+                />
+                <PrimaryButton
+                  title="Terms"
+                  variant="outline"
+                  onPress={() => {
+                    setActiveModal(null);
+                    router.push('/terms');
+                  }}
+                  style={{ flex: 1 }}
+                />
+              </View>
             </Card>
           )}
 

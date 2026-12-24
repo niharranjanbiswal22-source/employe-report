@@ -19,7 +19,7 @@ export default function TermsScreen() {
           <FileText size={24} color={BRAND.colors.navy} />
           <Text style={styles.title}>Terms & Conditions — EMPLOYE REPORT</Text>
         </View>
-        <Text style={styles.updated}>Effective Date: December 21, 2026</Text>
+        <Text style={styles.updated}>Effective Date: December 24, 2026</Text>
 
         <Text style={styles.sectionTitle}>1. Authorized Multi-Company Use</Text>
         <Text style={styles.body}>
@@ -38,7 +38,7 @@ export default function TermsScreen() {
 
         <Text style={styles.sectionTitle}>4. Platform Support</Text>
         <Text style={styles.body}>
-          For technical or billing assistance, reach support via WhatsApp at +91 9556637112 or submit an in-app support request.
+          For technical, account deletion, or billing assistance, email us at niharbiswal955@gmail.com, reach support via WhatsApp at +91 9556637112, or submit an in-app support request.
         </Text>
       </View>
     </ScrollView>
