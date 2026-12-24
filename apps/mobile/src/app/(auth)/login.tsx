@@ -52,7 +52,7 @@ export default function LoginScreen() {
   const [loginMode, setLoginMode] = useState<'password' | 'otp'>('password');
   const [superAdminMode, setSuperAdminMode] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [otpNotice, setOtpNotice] = useState<string | null>(null);
   const [otpEmail, setOtpEmail] = useState('');
@@ -64,7 +64,6 @@ export default function LoginScreen() {
   const {
     control,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
@@ -72,13 +71,9 @@ export default function LoginScreen() {
   });
 
   useEffect(() => {
-    AsyncStorage.getItem(REMEMBER_EMAIL_KEY).then((saved) => {
-      if (saved) {
-        setValue('email', saved);
-        setOtpEmail(saved);
-      }
-    });
-  }, [setValue]);
+    // Clear any previously remembered email so login fields always start empty by default
+    AsyncStorage.removeItem(REMEMBER_EMAIL_KEY).catch(() => {});
+  }, []);
 
   const handleSelectRoleCard = (role: RoleCardKey) => {
     setAuthError(null);
@@ -448,8 +443,10 @@ export default function LoginScreen() {
                         onFocus={() => setFocusedField('email')}
                         onBlur={() => setFocusedField(null)}
                         autoCapitalize="none"
+                        autoCorrect={false}
                         keyboardType="email-address"
-                        autoComplete="email"
+                        autoComplete="off"
+                        textContentType="none"
                         placeholder={superAdminMode ? 'Super Admin Email' : 'Email Address'}
                         placeholderTextColor="#64748B"
                         style={styles.textInput}
@@ -567,7 +564,10 @@ export default function LoginScreen() {
                     value={otpEmail}
                     onChangeText={setOtpEmail}
                     autoCapitalize="none"
+                    autoCorrect={false}
                     keyboardType="email-address"
+                    autoComplete="off"
+                    textContentType="none"
                     placeholder="Registered Email Address"
                     placeholderTextColor="#64748B"
                     style={styles.textInput}
