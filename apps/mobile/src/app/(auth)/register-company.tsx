@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Href, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { Controller, useForm } from 'react-hook-form';
+import * as ImageManipulator from 'expo-image-manipulator';
+import { Controller, FieldErrors, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CheckSquare, ImagePlus, Square } from 'lucide-react-native';
+import { CheckSquare, Eye, EyeOff, ImagePlus, Square } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { Card, FieldInput, PrimaryButton } from '@/components/UI';
 import { companyRegisterSchema, getPasswordStrength } from '@/lib/validation';
@@ -31,7 +32,9 @@ export default function RegisterCompanyScreen() {
   const router = useRouter();
   const [logoUri, setLogoUri] = useState<string | null>(null);
   const [logoBase64, setLogoBase64] = useState<string | null>(null);
-  const [logoMime, setLogoMime] = useState<string>('image/png');
+  const [logoMime, setLogoMime] = useState<string>('image/jpeg');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [registered, setRegistered] = useState(false);
@@ -65,25 +68,80 @@ export default function RegisterCompanyScreen() {
   const strength = getPasswordStrength(pwdVal || '');
 
   const pickLogo = async () => {
+    setErrorMsg(null);
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       quality: 0.7,
       base64: true,
     });
-    if (!res.canceled && res.assets[0]) {
-      setLogoUri(res.assets[0].uri);
-      setLogoBase64(res.assets[0].base64 ?? null);
-      setLogoMime(res.assets[0].mimeType ?? 'image/png');
+    if (res.canceled || !res.assets[0]) return;
+    const asset = res.assets[0];
+    try {
+      const manipulated = await ImageManipulator.manipulateAsync(
+        asset.uri,
+        [{ resize: { width: 512 } }],
+        { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG, base64: true }
+      );
+      setLogoUri(manipulated.uri);
+      setLogoBase64(manipulated.base64 ?? null);
+      setLogoMime('image/jpeg');
+    } catch {
+      const fallbackBase64 = asset.base64 ?? null;
+      if (fallbackBase64 && fallbackBase64.length > 2_000_000) {
+        setErrorMsg('Selected logo is too large. Please pick a smaller image (under 1.5 MB).');
+        return;
+      }
+      setLogoUri(asset.uri);
+      setLogoBase64(fallbackBase64);
+      setLogoMime(asset.mimeType ?? 'image/png');
     }
+  };
+
+  const onInvalid = (formErrors: FieldErrors<CompanyRegForm>) => {
+    const first =
+      formErrors.companyName?.message ??
+      formErrors.companyEmail?.message ??
+      formErrors.companyPhone?.message ??
+      formErrors.address?.message ??
+      formErrors.city?.message ??
+      formErrors.state?.message ??
+      formErrors.country?.message ??
+      formErrors.adminFullName?.message ??
+      formErrors.adminEmail?.message ??
+      formErrors.adminPhone?.message ??
+      formErrors.password?.message ??
+      formErrors.confirmPassword?.message ??
+      formErrors.acceptTerms?.message ??
+      'Please fix the highlighted fields above.';
+    setErrorMsg(first);
   };
 
   const onSubmit = async (values: CompanyRegForm) => {
     setErrorMsg(null);
     setSubmitting(true);
     try {
+      const rawWebsite = values.website?.trim() ?? '';
+      const normalizedWebsite = rawWebsite
+        ? /^https?:\/\//i.test(rawWebsite)
+          ? rawWebsite
+          : `https://${rawWebsite}`
+        : undefined;
+
       const { data, error } = await supabase.functions.invoke('company-register', {
         body: {
-          ...values,
+          companyName: values.companyName.trim(),
+          companyEmail: values.companyEmail.trim().toLowerCase(),
+          companyPhone: values.companyPhone.trim(),
+          address: values.address.trim(),
+          city: values.city.trim(),
+          state: values.state.trim(),
+          country: values.country.trim(),
+          website: normalizedWebsite,
+          adminFullName: values.adminFullName.trim(),
+          adminEmail: values.adminEmail.trim().toLowerCase(),
+          adminPhone: values.adminPhone.trim(),
+          password: values.password,
+          acceptTerms: values.acceptTerms,
           logoBase64,
           logoMimeType: logoMime,
           redirectTo: getAuthRedirectUrl('/login'),
@@ -95,6 +153,8 @@ export default function RegisterCompanyScreen() {
         return;
       }
       setRegistered(true);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Network error. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -292,7 +352,16 @@ export default function RegisterCompanyScreen() {
               label="Password (Min 8 chars) *"
               value={value}
               onChangeText={onChange}
-              secureTextEntry
+              secureTextEntry={!showPassword}
+              rightElement={
+                <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
+                  {showPassword ? (
+                    <EyeOff size={18} color={BRAND.colors.textMuted} />
+                  ) : (
+                    <Eye size={18} color={BRAND.colors.textMuted} />
+                  )}
+                </Pressable>
+              }
               error={errors.password?.message}
             />
           )}
@@ -306,7 +375,16 @@ export default function RegisterCompanyScreen() {
               label="Confirm Password *"
               value={value}
               onChangeText={onChange}
-              secureTextEntry
+              secureTextEntry={!showConfirmPassword}
+              rightElement={
+                <Pressable onPress={() => setShowConfirmPassword((v) => !v)} hitSlop={8}>
+                  {showConfirmPassword ? (
+                    <EyeOff size={18} color={BRAND.colors.textMuted} />
+                  ) : (
+                    <Eye size={18} color={BRAND.colors.textMuted} />
+                  )}
+                </Pressable>
+              }
               error={errors.confirmPassword?.message}
             />
           )}
@@ -324,7 +402,21 @@ export default function RegisterCompanyScreen() {
                   <Square size={20} color={BRAND.colors.textMuted} />
                 )}
                 <Text style={styles.termsText}>
-                  I accept the EMPLOYE REPORT Terms and Conditions and Privacy Policy.
+                  I accept the{' '}
+                  <Text
+                    style={styles.termsLink}
+                    onPress={() => router.push('/terms' as Href)}
+                  >
+                    Terms & Conditions
+                  </Text>{' '}
+                  and{' '}
+                  <Text
+                    style={styles.termsLink}
+                    onPress={() => router.push('/privacy' as Href)}
+                  >
+                    Privacy Policy
+                  </Text>
+                  .
                 </Text>
               </Pressable>
               {errors.acceptTerms ? (
@@ -334,11 +426,17 @@ export default function RegisterCompanyScreen() {
           )}
         />
 
+        {errorMsg ? (
+          <View style={styles.errBox}>
+            <Text style={styles.errText}>{errorMsg}</Text>
+          </View>
+        ) : null}
+
         <PrimaryButton
           title="Register Company"
           variant="navy"
           loading={submitting}
-          onPress={handleSubmit(onSubmit)}
+          onPress={handleSubmit(onSubmit, onInvalid)}
         />
       </Card>
     </ScrollView>
@@ -380,6 +478,7 @@ const styles = StyleSheet.create({
   strength: { fontSize: 12, fontWeight: '600', color: BRAND.colors.blue, marginBottom: 10 },
   termsRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   termsText: { flex: 1, fontSize: 12, color: BRAND.colors.textMuted },
+  termsLink: { color: BRAND.colors.blue, fontWeight: '700', textDecorationLine: 'underline' },
   errBox: { backgroundColor: BRAND.colors.dangerLight, padding: 12, borderRadius: 10, marginBottom: 12 },
   errText: { color: BRAND.colors.danger, fontSize: 12, fontWeight: '600' },
 });

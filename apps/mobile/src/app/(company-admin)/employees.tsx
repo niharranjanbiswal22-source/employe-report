@@ -408,7 +408,7 @@ export default function CompanyEmployeesScreen() {
             value={newEmployeeId}
             onChangeText={(t) => setNewEmployeeId(t.toUpperCase())}
             autoCapitalize="characters"
-            placeholder="e.g. SMC-002"
+            placeholder="Leave blank to auto-generate (e.g. EMP004)"
           />
           <FieldInput label="Designation" value={newDesignation} onChangeText={setNewDesignation} />
 

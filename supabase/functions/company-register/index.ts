@@ -53,25 +53,28 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'You must accept the Terms and Conditions.' }, 400);
     }
 
-    // Check duplicate company email or admin email early
+    // Check duplicate company email or admin email early (case-insensitive)
     const { data: existingCompany } = await serviceClient
       .from('companies')
       .select('id')
-      .eq('company_email', companyEmail)
+      .ilike('company_email', companyEmail)
       .maybeSingle();
 
     if (existingCompany) {
-      return jsonResponse({ error: 'A company with this email is already registered.' }, 409);
+      return jsonResponse({ error: `A company with email "${companyEmail}" is already registered.` }, 409);
     }
 
     const { data: existingProfile } = await serviceClient
       .from('profiles')
       .select('id')
-      .eq('email', adminEmail)
+      .ilike('email', adminEmail)
       .maybeSingle();
 
     if (existingProfile) {
-      return jsonResponse({ error: 'An account with this admin email already exists.' }, 409);
+      return jsonResponse(
+        { error: `An account with admin email "${adminEmail}" already exists. Try logging in or use Forgot Password.` },
+        409
+      );
     }
 
     // 1. Sign up via anonClient so Supabase Auth sends the email verification link
@@ -85,7 +88,21 @@ Deno.serve(async (req) => {
     });
 
     if (signUpErr || !signUpData.user) {
-      return jsonResponse({ error: signUpErr?.message ?? 'Failed to register admin authentication account.' }, 400);
+      const rawMsg = signUpErr?.message ?? 'Failed to register admin authentication account.';
+      const lower = rawMsg.toLowerCase();
+      if (lower.includes('rate limit')) {
+        return jsonResponse(
+          { error: 'Email verification rate limit reached. Please wait a few minutes and try again.' },
+          429
+        );
+      }
+      if (lower.includes('already registered') || lower.includes('already exists')) {
+        return jsonResponse(
+          { error: `An account with admin email "${adminEmail}" already exists. Try logging in or use Forgot Password.` },
+          409
+        );
+      }
+      return jsonResponse({ error: rawMsg }, 400);
     }
 
     const createdAuthUserId = signUpData.user.id;
@@ -115,8 +132,19 @@ Deno.serve(async (req) => {
     // Optional logo upload to private company-logos bucket
     if (logoBase64) {
       try {
-        const binary = Uint8Array.from(atob(logoBase64), (c) => c.charCodeAt(0));
-        const ext = logoMimeType.includes('jpeg') || logoMimeType.includes('jpg') ? 'jpg' : 'png';
+        const cleanedBase64 = logoBase64.replace(/^data:[^;]+;base64,/, '');
+        const binary = Uint8Array.from(atob(cleanedBase64), (c) => c.charCodeAt(0));
+        const lowerMime = logoMimeType.toLowerCase();
+        const ext =
+          lowerMime.includes('jpeg') || lowerMime.includes('jpg')
+            ? 'jpg'
+            : lowerMime.includes('webp')
+            ? 'webp'
+            : lowerMime.includes('gif')
+            ? 'gif'
+            : lowerMime.includes('avif')
+            ? 'avif'
+            : 'png';
         const logoPath = `${company.id}/logo.${ext}`;
         const { error: uploadErr } = await serviceClient.storage
           .from('company-logos')
@@ -124,6 +152,8 @@ Deno.serve(async (req) => {
 
         if (!uploadErr) {
           await serviceClient.from('companies').update({ logo_url: logoPath }).eq('id', company.id);
+        } else {
+          console.error('Optional logo upload failed:', uploadErr);
         }
       } catch (e) {
         console.error('Optional logo upload failed:', e);

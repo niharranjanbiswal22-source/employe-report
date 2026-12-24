@@ -81,15 +81,18 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'This company has reached its subscription employee limit.' }, 403);
     }
 
-    // Check email uniqueness
+    // Check email uniqueness (case-insensitive)
     const { data: existingEmail } = await serviceClient
       .from('profiles')
       .select('id')
-      .eq('email', email)
+      .ilike('email', email)
       .maybeSingle();
 
     if (existingEmail) {
-      return jsonResponse({ error: 'An account with this email already exists.' }, 409);
+      return jsonResponse(
+        { error: `An account with email "${email}" already exists. Try logging in or use Forgot Password.` },
+        409
+      );
     }
 
     // Determine employee_id
@@ -102,7 +105,12 @@ Deno.serve(async (req) => {
         .eq('employee_id', finalEmpId)
         .maybeSingle();
       if (dupEmp) {
-        return jsonResponse({ error: 'Employee ID is already assigned in this company.' }, 409);
+        return jsonResponse(
+          {
+            error: `Employee ID "${finalEmpId}" is already assigned in this company. Enter a different ID or leave blank to auto-generate.`,
+          },
+          409
+        );
       }
     } else {
       const { data: generatedId } = await serviceClient.rpc('generate_employee_id', {
@@ -134,7 +142,24 @@ Deno.serve(async (req) => {
     });
 
     if (signUpErr || !signUpData.user) {
-      return jsonResponse({ error: signUpErr?.message ?? 'Failed to create authentication account.' }, 400);
+      const rawMsg = signUpErr?.message ?? 'Failed to create authentication account.';
+      const lower = rawMsg.toLowerCase();
+      if (lower.includes('rate limit')) {
+        return jsonResponse(
+          {
+            error:
+              'Email verification rate limit reached. Please try again in a few minutes, or ask your Company Admin to create your account directly.',
+          },
+          429
+        );
+      }
+      if (lower.includes('already registered') || lower.includes('already exists')) {
+        return jsonResponse(
+          { error: `An account with email "${email}" already exists. Try logging in or use Forgot Password.` },
+          409
+        );
+      }
+      return jsonResponse({ error: rawMsg }, 400);
     }
 
     const initialStatus = company.auto_approve_employees ? 'active' : 'pending_approval';

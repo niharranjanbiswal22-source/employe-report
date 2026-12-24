@@ -37,8 +37,22 @@ export async function extractEdgeFunctionError(
         if (payload && typeof payload.message === 'string' && payload.message.trim()) {
           return payload.message.trim();
         }
+        if (payload && typeof payload.msg === 'string' && payload.msg.trim()) {
+          return payload.msg.trim();
+        }
       } catch {
-        // Ignore parse failures on non-JSON responses
+        try {
+          const textRes =
+            typeof errObj.context.clone === 'function' ? errObj.context.clone() : errObj.context;
+          if (typeof textRes.text === 'function') {
+            const raw = (await textRes.text()).trim();
+            if (raw && raw.length < 240 && !raw.startsWith('<')) {
+              return raw;
+            }
+          }
+        } catch {
+          // Ignore parse failures on non-JSON responses
+        }
       }
     }
     if (

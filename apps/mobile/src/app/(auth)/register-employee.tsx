@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { Controller, useForm } from 'react-hook-form';
+import { Href, useRouter } from 'expo-router';
+import { Controller, FieldErrors, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CheckCircle2, CheckSquare, Search, Square } from 'lucide-react-native';
+import { CheckCircle2, CheckSquare, Eye, EyeOff, Search, Square } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { Card, FieldInput, PrimaryButton } from '@/components/UI';
 import { employeeRegisterSchema, getPasswordStrength } from '@/lib/validation';
@@ -32,6 +32,7 @@ interface CompanyMatchOption {
 
 export default function RegisterEmployeeScreen() {
   const router = useRouter();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [verifyingCompany, setVerifyingCompany] = useState(false);
   const [verifiedCompany, setVerifiedCompany] = useState<{
     company_name: string;
@@ -40,6 +41,8 @@ export default function RegisterEmployeeScreen() {
   } | null>(null);
   const [matchingOptions, setMatchingOptions] = useState<CompanyMatchOption[]>([]);
   const [companyLookupError, setCompanyLookupError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
@@ -71,14 +74,20 @@ export default function RegisterEmployeeScreen() {
   const pwdVal = watch('password');
   const strength = getPasswordStrength(pwdVal || '');
 
-  const runCompanyLookup = async (queryText: string) => {
+  const runCompanyLookup = async (
+    queryText: string
+  ): Promise<{
+    company_name: string;
+    company_code: string;
+    departments: { id: string; department_name: string }[];
+  } | null> => {
     setCompanyLookupError(null);
     setVerifiedCompany(null);
     setMatchingOptions([]);
     const cleaned = queryText.trim();
     if (cleaned.length < 2) {
       setCompanyLookupError('Enter your Company Name first.');
-      return;
+      return null;
     }
 
     setVerifyingCompany(true);
@@ -88,26 +97,28 @@ export default function RegisterEmployeeScreen() {
       });
       if (error) {
         setCompanyLookupError(error.message ?? 'Unable to verify Company Name.');
-        return;
+        return null;
       }
       if (data?.multiple && Array.isArray(data.matches)) {
         setMatchingOptions(data.matches as CompanyMatchOption[]);
         setCompanyLookupError(data.reason ?? 'Multiple companies matched. Tap your company below.');
-        return;
+        return null;
       }
       if (!data?.valid) {
         setCompanyLookupError(data?.reason ?? 'Company Name not found.');
-        return;
+        return null;
       }
-      setValue('companyName', data.company_name);
-      setVerifiedCompany({
-        company_name: data.company_name,
-        company_code: data.company_code,
-        departments: data.departments ?? [],
-      });
-      if (data.departments?.length > 0) {
-        setValue('departmentId', data.departments[0].id);
+      const matched = {
+        company_name: String(data.company_name),
+        company_code: String(data.company_code ?? ''),
+        departments: (data.departments ?? []) as { id: string; department_name: string }[],
+      };
+      setValue('companyName', matched.company_name);
+      setVerifiedCompany(matched);
+      if (matched.departments.length > 0 && !deptVal) {
+        setValue('departmentId', matched.departments[0].id);
       }
+      return matched;
     } finally {
       setVerifyingCompany(false);
     }
@@ -115,20 +126,48 @@ export default function RegisterEmployeeScreen() {
 
   const handleVerifyCompanyName = () => runCompanyLookup(companyNameVal);
 
+  const onInvalid = (formErrors: FieldErrors<EmployeeRegForm>) => {
+    const first =
+      formErrors.companyName?.message ??
+      formErrors.fullName?.message ??
+      formErrors.email?.message ??
+      formErrors.phone?.message ??
+      formErrors.designation?.message ??
+      formErrors.password?.message ??
+      formErrors.confirmPassword?.message ??
+      formErrors.acceptTerms?.message ??
+      'Please fix the highlighted fields above.';
+    setErrorMsg(first);
+  };
+
   const onSubmit = async (values: EmployeeRegForm) => {
     setErrorMsg(null);
-    if (!verifiedCompany) {
-      setErrorMsg('Please verify your Company Name first.');
-      return;
+    let targetCompany = verifiedCompany;
+    if (!targetCompany) {
+      targetCompany = await runCompanyLookup(values.companyName);
+      if (!targetCompany) {
+        setErrorMsg('Please verify your Company Name first (tap Verify or pick from matches).');
+        scrollRef.current?.scrollTo({ y: 0, animated: true });
+        return;
+      }
     }
 
     setSubmitting(true);
     try {
+      const cleanedEmail = values.email.trim().toLowerCase();
+      const cleanedEmpId = values.employeeId?.trim().toUpperCase() || undefined;
       const { data, error } = await supabase.functions.invoke('employee-register', {
         body: {
-          ...values,
-          companyName: verifiedCompany.company_name,
-          companyCode: verifiedCompany.company_code,
+          companyName: targetCompany.company_name,
+          companyCode: targetCompany.company_code || undefined,
+          fullName: values.fullName.trim(),
+          email: cleanedEmail,
+          phone: values.phone.trim(),
+          departmentId: values.departmentId || undefined,
+          designation: values.designation.trim(),
+          employeeId: cleanedEmpId,
+          password: values.password,
+          acceptTerms: values.acceptTerms,
           redirectTo: getAuthRedirectUrl('/login'),
         },
       });
@@ -140,6 +179,8 @@ export default function RegisterEmployeeScreen() {
       setDoneMessage(
         `${data.message}\n\nAssigned Employee ID: ${data.employee_id}\nCompany: ${data.company_name}`
       );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Network error. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -163,7 +204,11 @@ export default function RegisterEmployeeScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      ref={scrollRef}
+      contentContainerStyle={styles.scroll}
+      keyboardShouldPersistTaps="handled"
+    >
       <Card>
         <Text style={styles.heading}>Join Your Company Workspace</Text>
         <Text style={styles.sub}>Enter your Company Name to verify your organization.</Text>
@@ -188,6 +233,11 @@ export default function RegisterEmployeeScreen() {
                     setVerifiedCompany(null);
                     setMatchingOptions([]);
                     setCompanyLookupError(null);
+                  }}
+                  onBlur={() => {
+                    if (value.trim().length >= 2 && !verifiedCompany) {
+                      runCompanyLookup(value);
+                    }
                   }}
                   autoCapitalize="words"
                   placeholder="Strongmate Chemicals Pvt. Ltd."
@@ -312,9 +362,10 @@ export default function RegisterEmployeeScreen() {
             <FieldInput
               label="Employee ID (Optional - auto-generated if blank)"
               value={value}
-              onChangeText={onChange}
+              onChangeText={(t) => onChange(t.toUpperCase())}
               autoCapitalize="characters"
-              placeholder="EMP001"
+              placeholder="Leave blank to auto-generate (e.g. EMP004)"
+              error={errors.employeeId?.message}
             />
           )}
         />
@@ -326,7 +377,16 @@ export default function RegisterEmployeeScreen() {
               label="Password (Min 8 chars) *"
               value={value}
               onChangeText={onChange}
-              secureTextEntry
+              secureTextEntry={!showPassword}
+              rightElement={
+                <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
+                  {showPassword ? (
+                    <EyeOff size={18} color={BRAND.colors.textMuted} />
+                  ) : (
+                    <Eye size={18} color={BRAND.colors.textMuted} />
+                  )}
+                </Pressable>
+              }
               error={errors.password?.message}
             />
           )}
@@ -340,7 +400,16 @@ export default function RegisterEmployeeScreen() {
               label="Confirm Password *"
               value={value}
               onChangeText={onChange}
-              secureTextEntry
+              secureTextEntry={!showConfirmPassword}
+              rightElement={
+                <Pressable onPress={() => setShowConfirmPassword((v) => !v)} hitSlop={8}>
+                  {showConfirmPassword ? (
+                    <EyeOff size={18} color={BRAND.colors.textMuted} />
+                  ) : (
+                    <Eye size={18} color={BRAND.colors.textMuted} />
+                  )}
+                </Pressable>
+              }
               error={errors.confirmPassword?.message}
             />
           )}
@@ -358,7 +427,21 @@ export default function RegisterEmployeeScreen() {
                   <Square size={20} color={BRAND.colors.textMuted} />
                 )}
                 <Text style={styles.termsText}>
-                  I accept the EMPLOYE REPORT Terms and Conditions.
+                  I accept the{' '}
+                  <Text
+                    style={styles.termsLink}
+                    onPress={() => router.push('/terms' as Href)}
+                  >
+                    Terms & Conditions
+                  </Text>{' '}
+                  and{' '}
+                  <Text
+                    style={styles.termsLink}
+                    onPress={() => router.push('/privacy' as Href)}
+                  >
+                    Privacy Policy
+                  </Text>
+                  .
                 </Text>
               </Pressable>
               {errors.acceptTerms ? (
@@ -368,11 +451,17 @@ export default function RegisterEmployeeScreen() {
           )}
         />
 
+        {errorMsg ? (
+          <View style={styles.errBox}>
+            <Text style={styles.errText}>{errorMsg}</Text>
+          </View>
+        ) : null}
+
         <PrimaryButton
           title="Register Employee Account"
           variant="navy"
-          loading={submitting}
-          onPress={handleSubmit(onSubmit)}
+          loading={submitting || verifyingCompany}
+          onPress={handleSubmit(onSubmit, onInvalid)}
         />
       </Card>
     </ScrollView>
@@ -414,6 +503,7 @@ const styles = StyleSheet.create({
   strength: { fontSize: 12, fontWeight: '600', color: BRAND.colors.blue, marginBottom: 10 },
   termsRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   termsText: { flex: 1, fontSize: 12, color: BRAND.colors.textMuted },
+  termsLink: { color: BRAND.colors.blue, fontWeight: '700', textDecorationLine: 'underline' },
   errBox: { backgroundColor: BRAND.colors.dangerLight, padding: 12, borderRadius: 10, marginBottom: 12 },
   errText: { color: BRAND.colors.danger, fontSize: 12, fontWeight: '600' },
 });
