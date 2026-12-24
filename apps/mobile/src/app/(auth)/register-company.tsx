@@ -8,7 +8,7 @@ import { CheckSquare, ImagePlus, Square } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { Card, FieldInput, PrimaryButton } from '@/components/UI';
 import { companyRegisterSchema, getPasswordStrength } from '@/lib/validation';
-import { getAuthRedirectUrl, supabase } from '@/lib/supabase';
+import { extractEdgeFunctionError, getAuthRedirectUrl, supabase } from '@/lib/supabase';
 
 type CompanyRegForm = {
   companyName: string;
@@ -90,7 +90,8 @@ export default function RegisterCompanyScreen() {
         },
       });
       if (error || data?.error) {
-        setErrorMsg(data?.error ?? error?.message ?? 'Company registration failed.');
+        const msg = await extractEdgeFunctionError(error, data, 'Company registration failed.');
+        setErrorMsg(msg);
         return;
       }
       setRegistered(true);

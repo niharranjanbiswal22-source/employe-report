@@ -16,7 +16,7 @@ import { BRAND } from '@/constants/branding';
 import { Card, PrimaryButton, StatusBadge } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
 import { showAlert } from '@/lib/alert';
-import { supabase } from '@/lib/supabase';
+import { extractEdgeFunctionError, supabase } from '@/lib/supabase';
 import { getSignedCompanyLogoUrl, getSignedReportImageUrls } from '@/lib/storage';
 import { exportReportToPdf, exportReportsToExcel } from '@/lib/exports';
 import { formatDurationLabel } from '@/lib/validation';
@@ -94,7 +94,8 @@ export default function ReportDetailsScreen() {
         },
       });
       if (error || data?.error) {
-        showAlert('Error', data?.error ?? error?.message ?? 'Review action failed.');
+        const msg = await extractEdgeFunctionError(error, data, 'Review action failed.');
+        showAlert('Error', msg);
         return;
       }
       setReviewComment('');

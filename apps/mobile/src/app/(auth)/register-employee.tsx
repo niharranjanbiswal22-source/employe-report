@@ -7,7 +7,7 @@ import { CheckCircle2, CheckSquare, Search, Square } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { Card, FieldInput, PrimaryButton } from '@/components/UI';
 import { employeeRegisterSchema, getPasswordStrength } from '@/lib/validation';
-import { getAuthRedirectUrl, supabase } from '@/lib/supabase';
+import { extractEdgeFunctionError, getAuthRedirectUrl, supabase } from '@/lib/supabase';
 
 type EmployeeRegForm = {
   companyName: string;
@@ -133,7 +133,8 @@ export default function RegisterEmployeeScreen() {
         },
       });
       if (error || data?.error) {
-        setErrorMsg(data?.error ?? error?.message ?? 'Employee registration failed.');
+        const msg = await extractEdgeFunctionError(error, data, 'Employee registration failed.');
+        setErrorMsg(msg);
         return;
       }
       setDoneMessage(

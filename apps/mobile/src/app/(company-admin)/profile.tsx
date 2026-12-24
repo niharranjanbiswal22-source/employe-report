@@ -21,7 +21,7 @@ import {
   fetchSupportWhatsappNumber,
   openWhatsAppSupport,
 } from '@/lib/support';
-import { supabase } from '@/lib/supabase';
+import { extractEdgeFunctionError, supabase } from '@/lib/supabase';
 import { CompanyOtherLink, Department } from '@/types/database';
 
 const WEEKDAYS = [
@@ -315,7 +315,8 @@ export default function CompanyAdminProfileSettingsScreen() {
         },
       });
       if (error || data?.error) {
-        showAlert('Error', data?.error ?? error?.message ?? 'Update failed.');
+        const msg = await extractEdgeFunctionError(error, data, 'Update failed.');
+        showAlert('Error', msg);
         return;
       }
       await refreshProfile();

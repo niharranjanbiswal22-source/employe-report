@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Card, FieldInput, PrimaryButton } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
 import { showAlert } from '@/lib/alert';
-import { supabase } from '@/lib/supabase';
+import { extractEdgeFunctionError, supabase } from '@/lib/supabase';
 
 export default function SuperAdminSettingsMobile() {
   const { profile, signOut } = useAuth();
@@ -89,7 +89,8 @@ export default function SuperAdminSettingsMobile() {
         },
       });
       if (error || data?.error) {
-        showAlert('Error', data?.error ?? error?.message ?? 'Failed to save gateway config');
+        const msg = await extractEdgeFunctionError(error, data, 'Failed to save gateway config');
+        showAlert('Error', msg);
         return;
       }
       showAlert('Saved', 'Razorpay payment gateway controls updated.');

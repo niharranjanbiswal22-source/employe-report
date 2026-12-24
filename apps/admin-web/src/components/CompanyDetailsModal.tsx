@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { X, Building2, Users, FileText, CreditCard, Globe, Phone, Mail, MapPin, Link2, Banknote, Copy, Trash2 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { extractEdgeFunctionError, supabase } from '../lib/supabase';
 import { Company, PaymentTransaction, Profile, Subscription } from '../types/database';
 import { formatCurrencyAmount } from '../lib/billing';
 
@@ -263,7 +263,8 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
         },
       });
       if (error || data?.error) {
-        setBillingNotice(data?.error ?? error?.message ?? 'Failed to generate Razorpay link.');
+        const msg = await extractEdgeFunctionError(error, data, 'Failed to generate Razorpay link.');
+        setBillingNotice(msg);
         return;
       }
       setPaymentLinkUrl(data.paymentLinkUrl);
@@ -292,7 +293,8 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({
         },
       });
       if (error || data?.error) {
-        setBillingNotice(data?.error ?? error?.message ?? 'Manual settlement failed.');
+        const msg = await extractEdgeFunctionError(error, data, 'Manual settlement failed.');
+        setBillingNotice(msg);
         return;
       }
       setBillingNotice(`Offline payment recorded & ${planName} (${billingCycle}) activated.`);

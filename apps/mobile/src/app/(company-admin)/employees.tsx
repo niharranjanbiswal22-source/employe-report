@@ -27,7 +27,7 @@ import {
 import { BRAND } from '@/constants/branding';
 import { Card, FieldInput, PrimaryButton, StatusBadge } from '@/components/UI';
 import { useAuth } from '@/context/AuthContext';
-import { supabase } from '@/lib/supabase';
+import { extractEdgeFunctionError, supabase } from '@/lib/supabase';
 import { getSignedAvatarUrls } from '@/lib/storage';
 import { getLocalDateStr } from '@/lib/validation';
 import { Department, Profile, Report } from '@/types/database';
@@ -156,7 +156,8 @@ export default function CompanyEmployeesScreen() {
       body: { action, profileId: targetId },
     });
     if (error || data?.error) {
-      showAlert('Error', data?.error ?? error?.message ?? 'Action failed.');
+      const msg = await extractEdgeFunctionError(error, data, 'Action failed.');
+      showAlert('Error', msg);
       return;
     }
     showAlert('Success', data?.message ?? 'Account updated.');
@@ -185,7 +186,8 @@ export default function CompanyEmployeesScreen() {
         },
       });
       if (error || data?.error) {
-        showAlert('Error', data?.error ?? error?.message ?? 'Failed to add member.');
+        const msg = await extractEdgeFunctionError(error, data, 'Failed to add member.');
+        showAlert('Error', msg);
         return;
       }
       setAddModalOpen(false);
@@ -219,7 +221,8 @@ export default function CompanyEmployeesScreen() {
       },
     });
     if (error || data?.error) {
-      showAlert('Error', data?.error ?? error?.message ?? 'Failed to update employee.');
+      const msg = await extractEdgeFunctionError(error, data, 'Failed to update employee.');
+      showAlert('Error', msg);
       return;
     }
     showAlert('Updated', `Employee details & ID (${cleanedEmpId}) saved.`);

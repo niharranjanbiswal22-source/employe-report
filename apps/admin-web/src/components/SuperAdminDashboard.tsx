@@ -34,7 +34,7 @@ import {
   Pie,
   Cell,
 } from 'recharts';
-import { supabase } from '../lib/supabase';
+import { extractEdgeFunctionError, supabase } from '../lib/supabase';
 import {
   AuditLog,
   Company,
@@ -318,10 +318,12 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
     setActionBusy(true);
     try {
       if (confirmState.action === 'revoke_user_sessions') {
-        const { error } = await supabase.functions.invoke('admin-actions', {
+        const { data, error } = await supabase.functions.invoke('admin-actions', {
           body: { action: 'revoke_user_sessions', profileId: confirmState.targetId },
         });
-        if (error) throw error;
+        if (error || data?.error) {
+          throw new Error(await extractEdgeFunctionError(error, data, 'Failed to revoke user sessions.'));
+        }
         showToast('User sessions revoked globally.');
       } else if (confirmState.action === 'refund_payment') {
         const { data, error } = await supabase.functions.invoke('razorpay-payments', {
@@ -332,7 +334,9 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             cancelSubscription: true,
           },
         });
-        if (error || data?.error) throw new Error(data?.error ?? error?.message ?? 'Refund failed');
+        if (error || data?.error) {
+          throw new Error(await extractEdgeFunctionError(error, data, 'Refund failed'));
+        }
         showToast(
           data?.refundId
             ? `Razorpay refund processed (${data.refundId}).`
@@ -346,7 +350,9 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             reason,
           },
         });
-        if (error) throw error;
+        if (error || data?.error) {
+          throw new Error(await extractEdgeFunctionError(error, data, 'Action failed.'));
+        }
         if (data?.company_code) {
           showToast(`Company approved! Generated Company Code: ${data.company_code}`);
         } else {
@@ -379,7 +385,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       },
     });
     if (error || data?.error) {
-      showToast(data?.error ?? error?.message ?? 'Failed to save plan');
+      const msg = await extractEdgeFunctionError(error, data, 'Failed to save plan');
+      showToast(msg);
     } else {
       showToast(`Saved ${plan.plan_name} configuration.`);
     }
@@ -403,7 +410,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         },
       });
       if (error || data?.error) {
-        showToast(data?.error ?? error?.message ?? 'Failed to save Razorpay gateway settings');
+        const msg = await extractEdgeFunctionError(error, data, 'Failed to save Razorpay gateway settings');
+        showToast(msg);
         return;
       }
       if (data?.gateway) setGatewayConfig(data.gateway as GatewayConfig);
@@ -420,7 +428,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         body: { action: 'sync_transaction_status', transactionId: txId },
       });
       if (error || data?.error) {
-        showToast(data?.error ?? error?.message ?? 'Sync failed');
+        const msg = await extractEdgeFunctionError(error, data, 'Sync failed');
+        showToast(msg);
         return;
       }
       showToast(`Razorpay status synced: ${String(data?.status || 'checked').toUpperCase()}`);

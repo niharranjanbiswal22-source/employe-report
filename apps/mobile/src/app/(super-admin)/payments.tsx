@@ -20,7 +20,7 @@ import { BRAND } from '@/constants/branding';
 import { Card, EmptyState, FieldInput, PrimaryButton, StatusBadge } from '@/components/UI';
 import { showAlert } from '@/lib/alert';
 import { formatPlanPrice } from '@/lib/razorpay';
-import { supabase } from '@/lib/supabase';
+import { extractEdgeFunctionError, supabase } from '@/lib/supabase';
 import {
   Company,
   CompanySubscription,
@@ -150,7 +150,8 @@ export default function SuperAdminPaymentsMobile() {
         },
       });
       if (error || data?.error) {
-        showAlert('Error', data?.error ?? error?.message ?? 'Could not record payment.');
+        const msg = await extractEdgeFunctionError(error, data, 'Could not record payment.');
+        showAlert('Error', msg);
         return;
       }
       showAlert('Marked Paid', `${company.company_name} activated on ${planCode}.`);
@@ -197,7 +198,8 @@ export default function SuperAdminPaymentsMobile() {
         body: { action: 'sync_transaction_status', transactionId: txId },
       });
       if (error || data?.error) {
-        showAlert('Error', data?.error ?? error?.message ?? 'Sync failed.');
+        const msg = await extractEdgeFunctionError(error, data, 'Sync failed.');
+        showAlert('Error', msg);
         return;
       }
       showAlert('Synced', `Transaction status: ${String(data?.status || 'checked').toUpperCase()}`);
@@ -214,7 +216,8 @@ export default function SuperAdminPaymentsMobile() {
         body: { action: 'refund_payment', transactionId: tx.id, cancelSubscription: true },
       });
       if (error || data?.error) {
-        showAlert('Error', data?.error ?? error?.message ?? 'Refund failed.');
+        const msg = await extractEdgeFunctionError(error, data, 'Refund failed.');
+        showAlert('Error', msg);
         return;
       }
       showAlert('Refunded', 'Payment marked refunded and subscription cancelled.');

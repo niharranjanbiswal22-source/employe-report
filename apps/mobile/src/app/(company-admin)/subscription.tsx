@@ -30,7 +30,7 @@ import {
   RazorpayCheckoutError,
 } from '@/lib/razorpay';
 import { DEFAULT_SUPPORT_WHATSAPP, openWhatsAppSupport } from '@/lib/support';
-import { supabase } from '@/lib/supabase';
+import { extractEdgeFunctionError, supabase } from '@/lib/supabase';
 import {
   CompanySubscription,
   PaymentGatewayPublicConfig,
@@ -68,7 +68,8 @@ export default function CompanyAdminSubscriptionScreen() {
           .in('role', ['employee', 'company_admin']),
       ]);
       if (error || data?.error) {
-        showAlert('Billing Error', data?.error ?? error?.message ?? 'Unable to load plans.');
+        const msg = await extractEdgeFunctionError(error, data, 'Unable to load plans.');
+        showAlert('Billing Error', msg);
         return;
       }
       setGateway(data.gateway as PaymentGatewayPublicConfig);
@@ -167,7 +168,8 @@ export default function CompanyAdminSubscriptionScreen() {
       );
 
       if (orderErr || orderRes?.error) {
-        showAlert('Payment Init Failed', orderRes?.error ?? orderErr?.message ?? 'Could not create order');
+        const msg = await extractEdgeFunctionError(orderErr, orderRes, 'Could not create order');
+        showAlert('Payment Init Failed', msg);
         return;
       }
       createdTxId = orderRes.transactionId ?? null;
@@ -196,10 +198,12 @@ export default function CompanyAdminSubscriptionScreen() {
             }
           );
           if (verifyErr || verifyRes?.error || !verifyRes?.verified) {
-            showAlert(
-              'Verification Issue',
-              verifyRes?.error ?? verifyErr?.message ?? 'Could not verify payment automatically.'
+            const msg = await extractEdgeFunctionError(
+              verifyErr,
+              verifyRes,
+              'Could not verify payment automatically.'
             );
+            showAlert('Verification Issue', msg);
             await loadBilling();
             return;
           }
@@ -286,7 +290,8 @@ export default function CompanyAdminSubscriptionScreen() {
         body: { action: 'sync_transaction_status', transactionId: tx.id },
       });
       if (error || data?.error) {
-        showAlert('Razorpay Status', data?.error ?? error?.message ?? 'Could not verify payment.');
+        const msg = await extractEdgeFunctionError(error, data, 'Could not verify payment.');
+        showAlert('Razorpay Status', msg);
         await loadBilling();
         return;
       }
