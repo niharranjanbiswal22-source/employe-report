@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { Href, useRouter } from 'expo-router';
 import { showAlert } from '@/lib/alert';
 import { getSignedAvatarUrls, getSignedCompanyLogoUrl, uploadProfileAvatar } from '@/lib/storage';
 import {
@@ -400,7 +400,7 @@ export default function EmployeeProfileScreen() {
                   variant="outline"
                   onPress={() => {
                     setActiveModal(null);
-                    router.push('/privacy');
+                    router.push('/privacy' as Href);
                   }}
                   style={{ flex: 1 }}
                 />
@@ -409,7 +409,7 @@ export default function EmployeeProfileScreen() {
                   variant="outline"
                   onPress={() => {
                     setActiveModal(null);
-                    router.push('/terms');
+                    router.push('/terms' as Href);
                   }}
                   style={{ flex: 1 }}
                 />

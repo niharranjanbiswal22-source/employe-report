@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { Href, useRouter } from 'expo-router';
 import { CreditCard, MessageCircle } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { CompanyNoticeAndBanner } from '@/components/CompanyNoticeAndBanner';
@@ -692,13 +692,13 @@ export default function CompanyAdminProfileSettingsScreen() {
           <PrimaryButton
             title="Privacy Policy"
             variant="outline"
-            onPress={() => router.push('/privacy')}
+            onPress={() => router.push('/privacy' as Href)}
             style={{ flex: 1 }}
           />
           <PrimaryButton
             title="Terms & Conditions"
             variant="outline"
-            onPress={() => router.push('/terms')}
+            onPress={() => router.push('/terms' as Href)}
             style={{ flex: 1 }}
           />
         </View>
