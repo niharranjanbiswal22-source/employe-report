@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
-import { BarChart3, Building2, LayoutDashboard, Settings, ArrowLeft } from 'lucide-react-native';
+import { BarChart3, Building2, CreditCard, LayoutDashboard, Settings, ArrowLeft } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 
 export default function SuperAdminMobileLayout() {
@@ -43,6 +43,14 @@ export default function SuperAdminMobileLayout() {
             </Pressable>
           ),
           tabBarIcon: ({ color, size }) => <Building2 size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="payments"
+        options={{
+          title: 'Payments',
+          headerTitle: 'Recharges & Subscriptions',
+          tabBarIcon: ({ color, size }) => <CreditCard size={size} color={color} />,
         }}
       />
       <Tabs.Screen

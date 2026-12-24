@@ -1371,6 +1371,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                         <tr>
                           <th className="py-2 pr-3">Date</th>
                           <th className="py-2 pr-3">Company</th>
+                          <th className="py-2 pr-3">Recharged By</th>
                           <th className="py-2 pr-3">Plan</th>
                           <th className="py-2 pr-3">Amount</th>
                           <th className="py-2 pr-3">Gateway Ref</th>
@@ -1379,13 +1380,27 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {transactions.map((tx) => (
+                        {transactions.map((tx) => {
+                          const payer = tx.initiated_by
+                            ? users.find((u) => u.id === tx.initiated_by)
+                            : null;
+                          return (
                           <tr key={tx.id}>
                             <td className="py-2.5 pr-3 text-slate-500">
                               {new Date(tx.created_at).toLocaleString()}
                             </td>
                             <td className="py-2.5 pr-3 font-semibold text-[#102B50]">
                               {tx.companies?.company_name ?? tx.company_id}
+                            </td>
+                            <td className="py-2.5 pr-3 text-slate-700">
+                              {payer ? (
+                                <div>
+                                  <div className="font-semibold text-[#102B50]">{payer.full_name}</div>
+                                  <div className="text-[10px] text-slate-400">{payer.email}</div>
+                                </div>
+                              ) : (
+                                <span className="text-slate-400">Admin / System</span>
+                              )}
                             </td>
                             <td className="py-2.5 pr-3">
                               {tx.plan_code}{' '}
@@ -1456,10 +1471,11 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                               </div>
                             </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                         {transactions.length === 0 && (
                           <tr>
-                            <td colSpan={7} className="py-6 text-center text-slate-400">
+                            <td colSpan={8} className="py-6 text-center text-slate-400">
                               No subscription payment transactions recorded yet.
                             </td>
                           </tr>

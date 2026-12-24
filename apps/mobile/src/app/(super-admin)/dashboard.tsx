@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Href, useRouter } from 'expo-router';
 import {
   BarChart3,
   Building2,
   ChevronRight,
   Clock,
+  CreditCard,
   FileText,
   LogOut,
   Settings,
@@ -106,6 +107,11 @@ export default function SuperAdminDashboardMobile() {
         <Pressable onPress={() => router.push('/(super-admin)')} style={styles.menuRow}>
           <Building2 size={18} color="#2563EB" />
           <Text style={styles.menuText}>Manage Companies, Users, Reports &amp; Plans</Text>
+          <ChevronRight size={17} color="#94A3B8" />
+        </Pressable>
+        <Pressable onPress={() => router.push('/(super-admin)/payments' as Href)} style={styles.menuRow}>
+          <CreditCard size={18} color="#7C3AED" />
+          <Text style={styles.menuText}>Recharges, Who Paid &amp; Subscription Plans</Text>
           <ChevronRight size={17} color="#94A3B8" />
         </Pressable>
         <Pressable onPress={() => router.push('/(super-admin)/analytics')} style={styles.menuRow}>

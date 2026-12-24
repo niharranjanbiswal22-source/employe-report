@@ -250,6 +250,7 @@ export interface PaymentGatewayPublicConfig {
 export interface PaymentTransaction {
   id: string;
   company_id: string;
+  initiated_by?: string | null;
   plan_code: string;
   billing_cycle: 'monthly' | 'yearly' | 'custom';
   provider: 'razorpay' | 'razorpay_link' | 'manual';
