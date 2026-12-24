@@ -261,25 +261,29 @@ export default function SuperAdminPaymentsMobile() {
     >
       {/* Revenue & Recharge KPIs */}
       <View style={styles.kpiGrid}>
-        <View style={[styles.kpiCard, { backgroundColor: '#E8F8EE' }]}>
-          <Wallet size={18} color="#16A34A" />
-          <Text style={styles.kpiLbl}>Total Collected</Text>
-          <Text style={styles.kpiVal}>{formatPlanPrice(totalRevenue, 'INR')}</Text>
+        <View style={styles.kpiRow}>
+          <View style={[styles.kpiCard, { backgroundColor: '#E8F8EE' }]}>
+            <Wallet size={18} color="#16A34A" />
+            <Text style={styles.kpiLbl}>Total Collected</Text>
+            <Text style={styles.kpiVal}>{formatPlanPrice(totalRevenue, 'INR')}</Text>
+          </View>
+          <View style={[styles.kpiCard, { backgroundColor: '#EBF3FF' }]}>
+            <CheckCircle2 size={18} color="#2563EB" />
+            <Text style={styles.kpiLbl}>Paid Companies</Text>
+            <Text style={styles.kpiVal}>{paidCompaniesCount}</Text>
+          </View>
         </View>
-        <View style={[styles.kpiCard, { backgroundColor: '#EBF3FF' }]}>
-          <CheckCircle2 size={18} color="#2563EB" />
-          <Text style={styles.kpiLbl}>Paid Companies</Text>
-          <Text style={styles.kpiVal}>{paidCompaniesCount}</Text>
-        </View>
-        <View style={[styles.kpiCard, { backgroundColor: '#FEF6E4' }]}>
-          <CreditCard size={18} color="#D97706" />
-          <Text style={styles.kpiLbl}>Unpaid / Trial</Text>
-          <Text style={styles.kpiVal}>{unpaidCompaniesCount}</Text>
-        </View>
-        <View style={[styles.kpiCard, { backgroundColor: '#F1EEFF' }]}>
-          <Banknote size={18} color="#7C3AED" />
-          <Text style={styles.kpiLbl}>Paid Recharges</Text>
-          <Text style={styles.kpiVal}>{paidTxs.length}</Text>
+        <View style={styles.kpiRow}>
+          <View style={[styles.kpiCard, { backgroundColor: '#FEF6E4' }]}>
+            <CreditCard size={18} color="#D97706" />
+            <Text style={styles.kpiLbl}>Unpaid / Trial</Text>
+            <Text style={styles.kpiVal}>{unpaidCompaniesCount}</Text>
+          </View>
+          <View style={[styles.kpiCard, { backgroundColor: '#F1EEFF' }]}>
+            <Banknote size={18} color="#7C3AED" />
+            <Text style={styles.kpiLbl}>Paid Recharges</Text>
+            <Text style={styles.kpiVal}>{paidTxs.length}</Text>
+          </View>
         </View>
       </View>
 
@@ -542,8 +546,9 @@ export default function SuperAdminPaymentsMobile() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#F5F7FB' },
-  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
-  kpiCard: { width: '48.3%', borderRadius: 14, padding: 12 },
+  kpiGrid: { gap: 10, marginBottom: 12 },
+  kpiRow: { flexDirection: 'row', gap: 10 },
+  kpiCard: { flex: 1, minWidth: 0, borderRadius: 14, padding: 12 },
   kpiLbl: { fontSize: 11, fontWeight: '600', color: '#475569', marginTop: 6 },
   kpiVal: { fontSize: 19, fontWeight: '800', color: '#0F172A', marginTop: 2 },
   tabRow: { flexDirection: 'row', gap: 6, marginBottom: 12 },

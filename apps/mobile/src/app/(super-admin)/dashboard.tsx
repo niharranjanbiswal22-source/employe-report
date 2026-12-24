@@ -68,38 +68,42 @@ export default function SuperAdminDashboardMobile() {
       </View>
 
       <View style={styles.grid2}>
-        <Pressable
-          onPress={() => router.push('/(super-admin)')}
-          style={[styles.kpiCard, { backgroundColor: '#EBF3FF' }]}
-        >
-          <Building2 size={20} color="#2563EB" />
-          <Text style={styles.kpiLabel}>Total Companies</Text>
-          <Text style={styles.kpiVal}>{stats.companies}</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => router.push('/(super-admin)')}
-          style={[styles.kpiCard, { backgroundColor: '#FEF6E4' }]}
-        >
-          <Clock size={20} color="#D97706" />
-          <Text style={styles.kpiLabel}>Pending Approvals</Text>
-          <Text style={styles.kpiVal}>{stats.pending}</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => router.push('/(super-admin)')}
-          style={[styles.kpiCard, { backgroundColor: '#E8F8EE' }]}
-        >
-          <Users size={20} color="#16A34A" />
-          <Text style={styles.kpiLabel}>Total Employees</Text>
-          <Text style={styles.kpiVal}>{stats.employees}</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => router.push('/(super-admin)')}
-          style={[styles.kpiCard, { backgroundColor: '#F1EEFF' }]}
-        >
-          <FileText size={20} color="#7C3AED" />
-          <Text style={styles.kpiLabel}>Submitted Reports</Text>
-          <Text style={styles.kpiVal}>{stats.reports}</Text>
-        </Pressable>
+        <View style={styles.gridRow}>
+          <Pressable
+            onPress={() => router.push('/(super-admin)')}
+            style={[styles.kpiCard, { backgroundColor: '#EBF3FF' }]}
+          >
+            <Building2 size={20} color="#2563EB" />
+            <Text style={styles.kpiLabel}>Total Companies</Text>
+            <Text style={styles.kpiVal}>{stats.companies}</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/(super-admin)')}
+            style={[styles.kpiCard, { backgroundColor: '#FEF6E4' }]}
+          >
+            <Clock size={20} color="#D97706" />
+            <Text style={styles.kpiLabel}>Pending Approvals</Text>
+            <Text style={styles.kpiVal}>{stats.pending}</Text>
+          </Pressable>
+        </View>
+        <View style={styles.gridRow}>
+          <Pressable
+            onPress={() => router.push('/(super-admin)')}
+            style={[styles.kpiCard, { backgroundColor: '#E8F8EE' }]}
+          >
+            <Users size={20} color="#16A34A" />
+            <Text style={styles.kpiLabel}>Total Employees</Text>
+            <Text style={styles.kpiVal}>{stats.employees}</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/(super-admin)')}
+            style={[styles.kpiCard, { backgroundColor: '#F1EEFF' }]}
+          >
+            <FileText size={20} color="#7C3AED" />
+            <Text style={styles.kpiLabel}>Submitted Reports</Text>
+            <Text style={styles.kpiVal}>{stats.reports}</Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.menuCard}>
@@ -157,8 +161,9 @@ const styles = StyleSheet.create({
   heroSub: { color: '#FDE047', fontSize: 11, fontWeight: '800' },
   heroTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '800', marginTop: 2 },
   heroEmail: { color: '#CBD5E1', fontSize: 12, marginTop: 2 },
-  grid2: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 },
-  kpiCard: { width: '48.4%', borderRadius: 16, padding: 16 },
+  grid2: { gap: 10, marginBottom: 16 },
+  gridRow: { flexDirection: 'row', gap: 10 },
+  kpiCard: { flex: 1, minWidth: 0, borderRadius: 16, padding: 16 },
   kpiLabel: { fontSize: 12, fontWeight: '600', color: BRAND.colors.text, marginTop: 10 },
   kpiVal: { fontSize: 24, fontWeight: '800', color: '#0F172A', marginTop: 4 },
   menuCard: {

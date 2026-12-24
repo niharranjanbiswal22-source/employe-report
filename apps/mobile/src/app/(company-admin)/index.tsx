@@ -178,49 +178,53 @@ export default function CompanyAdminDashboardScreen() {
       <View style={styles.body}>
         {/* 2x2 Pastel KPI Grid */}
         <View style={styles.grid2}>
-          <Pressable
-            onPress={() => router.push('/(company-admin)/employees')}
-            style={[styles.kpiCard, { backgroundColor: '#EBF3FF' }]}
-          >
-            <View style={[styles.kpiIcon, { backgroundColor: '#DBEAFE' }]}>
-              <Users size={18} color="#2563EB" />
-            </View>
-            <Text style={styles.kpiLabel}>Total Employees</Text>
-            <Text style={styles.kpiVal}>{stats.totalEmployees}</Text>
-          </Pressable>
+          <View style={styles.gridRow}>
+            <Pressable
+              onPress={() => router.push('/(company-admin)/employees')}
+              style={[styles.kpiCard, { backgroundColor: '#EBF3FF' }]}
+            >
+              <View style={[styles.kpiIcon, { backgroundColor: '#DBEAFE' }]}>
+                <Users size={18} color="#2563EB" />
+              </View>
+              <Text style={styles.kpiLabel}>Total Employees</Text>
+              <Text style={styles.kpiVal}>{stats.totalEmployees}</Text>
+            </Pressable>
 
-          <Pressable
-            onPress={() => router.push('/(company-admin)/reports')}
-            style={[styles.kpiCard, { backgroundColor: '#E8F8EE' }]}
-          >
-            <View style={[styles.kpiIcon, { backgroundColor: '#D1FAE5' }]}>
-              <Calendar size={18} color="#16A34A" />
-            </View>
-            <Text style={styles.kpiLabel}>Today&apos;s Reports</Text>
-            <Text style={styles.kpiVal}>{stats.todayReports}</Text>
-          </Pressable>
+            <Pressable
+              onPress={() => router.push('/(company-admin)/reports')}
+              style={[styles.kpiCard, { backgroundColor: '#E8F8EE' }]}
+            >
+              <View style={[styles.kpiIcon, { backgroundColor: '#D1FAE5' }]}>
+                <Calendar size={18} color="#16A34A" />
+              </View>
+              <Text style={styles.kpiLabel}>Today&apos;s Reports</Text>
+              <Text style={styles.kpiVal}>{stats.todayReports}</Text>
+            </Pressable>
+          </View>
 
-          <Pressable
-            onPress={() => router.push('/(company-admin)/reports')}
-            style={[styles.kpiCard, { backgroundColor: '#FEF6E4' }]}
-          >
-            <View style={[styles.kpiIcon, { backgroundColor: '#FEF3C7' }]}>
-              <Trophy size={18} color="#D97706" />
-            </View>
-            <Text style={styles.kpiLabel}>Pending Reports</Text>
-            <Text style={styles.kpiVal}>{stats.pendingReports}</Text>
-          </Pressable>
+          <View style={styles.gridRow}>
+            <Pressable
+              onPress={() => router.push('/(company-admin)/reports')}
+              style={[styles.kpiCard, { backgroundColor: '#FEF6E4' }]}
+            >
+              <View style={[styles.kpiIcon, { backgroundColor: '#FEF3C7' }]}>
+                <Trophy size={18} color="#D97706" />
+              </View>
+              <Text style={styles.kpiLabel}>Pending Reports</Text>
+              <Text style={styles.kpiVal}>{stats.pendingReports}</Text>
+            </Pressable>
 
-          <Pressable
-            onPress={() => router.push('/(company-admin)/analytics')}
-            style={[styles.kpiCard, { backgroundColor: '#F1EEFF' }]}
-          >
-            <View style={[styles.kpiIcon, { backgroundColor: '#E9D5FF' }]}>
-              <Star size={18} color="#7C3AED" />
-            </View>
-            <Text style={styles.kpiLabel}>Compliance</Text>
-            <Text style={styles.kpiVal}>{stats.complianceAvg}%</Text>
-          </Pressable>
+            <Pressable
+              onPress={() => router.push('/(company-admin)/analytics')}
+              style={[styles.kpiCard, { backgroundColor: '#F1EEFF' }]}
+            >
+              <View style={[styles.kpiIcon, { backgroundColor: '#E9D5FF' }]}>
+                <Star size={18} color="#7C3AED" />
+              </View>
+              <Text style={styles.kpiLabel}>Compliance</Text>
+              <Text style={styles.kpiVal}>{stats.complianceAvg}%</Text>
+            </Pressable>
+          </View>
         </View>
 
         {/* Report Analytics Line Chart */}
@@ -362,8 +366,9 @@ const styles = StyleSheet.create({
   companyName: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
   companySub: { color: '#93C5FD', fontSize: 12, fontWeight: '600', marginTop: 2 },
   body: { padding: 16 },
-  grid2: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
-  kpiCard: { width: '48.5%', borderRadius: 16, padding: 14 },
+  grid2: { gap: 10, marginBottom: 14 },
+  gridRow: { flexDirection: 'row', gap: 10 },
+  kpiCard: { flex: 1, minWidth: 0, borderRadius: 16, padding: 14 },
   kpiIcon: {
     width: 34,
     height: 34,

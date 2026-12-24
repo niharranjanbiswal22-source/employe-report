@@ -262,36 +262,40 @@ export default function EmployeeHomeScreen() {
 
         {/* 2x2 Pastel KPI Grid */}
         <View style={styles.grid2}>
-          <View style={[styles.kpiCard, { backgroundColor: '#EBF3FF' }]}>
-            <View style={[styles.kpiIcon, { backgroundColor: '#DBEAFE' }]}>
-              <UserCheck size={18} color="#2563EB" />
+          <View style={styles.gridRow}>
+            <View style={[styles.kpiCard, { backgroundColor: '#EBF3FF' }]}>
+              <View style={[styles.kpiIcon, { backgroundColor: '#DBEAFE' }]}>
+                <UserCheck size={18} color="#2563EB" />
+              </View>
+              <Text style={styles.kpiLabel}>Total Reports</Text>
+              <Text style={styles.kpiVal}>{stats.total}</Text>
             </View>
-            <Text style={styles.kpiLabel}>Total Reports</Text>
-            <Text style={styles.kpiVal}>{stats.total}</Text>
+
+            <View style={[styles.kpiCard, { backgroundColor: '#E8F8EE' }]}>
+              <View style={[styles.kpiIcon, { backgroundColor: '#D1FAE5' }]}>
+                <Calendar size={18} color="#16A34A" />
+              </View>
+              <Text style={styles.kpiLabel}>This Month</Text>
+              <Text style={styles.kpiVal}>{stats.thisMonth}</Text>
+            </View>
           </View>
 
-          <View style={[styles.kpiCard, { backgroundColor: '#E8F8EE' }]}>
-            <View style={[styles.kpiIcon, { backgroundColor: '#D1FAE5' }]}>
-              <Calendar size={18} color="#16A34A" />
+          <View style={styles.gridRow}>
+            <View style={[styles.kpiCard, { backgroundColor: '#FEF6E4' }]}>
+              <View style={[styles.kpiIcon, { backgroundColor: '#FEF3C7' }]}>
+                <Trophy size={18} color="#D97706" />
+              </View>
+              <Text style={styles.kpiLabel}>Compliance</Text>
+              <Text style={styles.kpiVal}>{stats.compliance}%</Text>
             </View>
-            <Text style={styles.kpiLabel}>This Month</Text>
-            <Text style={styles.kpiVal}>{stats.thisMonth}</Text>
-          </View>
 
-          <View style={[styles.kpiCard, { backgroundColor: '#FEF6E4' }]}>
-            <View style={[styles.kpiIcon, { backgroundColor: '#FEF3C7' }]}>
-              <Trophy size={18} color="#D97706" />
+            <View style={[styles.kpiCard, { backgroundColor: '#F1EEFF' }]}>
+              <View style={[styles.kpiIcon, { backgroundColor: '#E9D5FF' }]}>
+                <Star size={18} color="#7C3AED" />
+              </View>
+              <Text style={styles.kpiLabel}>Pending</Text>
+              <Text style={styles.kpiVal}>{stats.pending}</Text>
             </View>
-            <Text style={styles.kpiLabel}>Compliance</Text>
-            <Text style={styles.kpiVal}>{stats.compliance}%</Text>
-          </View>
-
-          <View style={[styles.kpiCard, { backgroundColor: '#F1EEFF' }]}>
-            <View style={[styles.kpiIcon, { backgroundColor: '#E9D5FF' }]}>
-              <Star size={18} color="#7C3AED" />
-            </View>
-            <Text style={styles.kpiLabel}>Pending</Text>
-            <Text style={styles.kpiVal}>{stats.pending}</Text>
           </View>
         </View>
 
@@ -414,9 +418,11 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   viewBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  grid2: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
+  grid2: { gap: 10, marginBottom: 14 },
+  gridRow: { flexDirection: 'row', gap: 10 },
   kpiCard: {
-    width: '48.5%',
+    flex: 1,
+    minWidth: 0,
     borderRadius: 16,
     padding: 14,
   },

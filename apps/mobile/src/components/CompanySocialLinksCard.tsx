@@ -234,7 +234,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 12,
     borderWidth: 1,
-    minWidth: '47%',
+    minWidth: '44%',
     flexGrow: 1,
   },
   linkLabel: {
