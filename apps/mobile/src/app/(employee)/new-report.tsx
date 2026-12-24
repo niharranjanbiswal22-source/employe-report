@@ -35,6 +35,7 @@ import {
 } from 'lucide-react-native';
 import { BRAND } from '@/constants/branding';
 import { FieldInput, PrimaryButton } from '@/components/UI';
+import { DatePickerModal } from '@/components/DatePickerModal';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import {
@@ -88,6 +89,7 @@ export default function NewReportScreen() {
   const [editingReport, setEditingReport] = useState<Report | null>(null);
   const [photos, setPhotos] = useState<LocalPhotoDraft[]>([]);
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [showExtended, setShowExtended] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [gps, setGps] = useState<{
@@ -109,6 +111,7 @@ export default function NewReportScreen() {
     handleSubmit,
     watch,
     reset,
+    setValue,
     getValues,
     formState: { errors },
   } = useForm<ReportFormValues>({
@@ -351,6 +354,11 @@ export default function NewReportScreen() {
     if (submissionInFlightRef.current) return;
 
     setFormError(null);
+    const reportDateClean = (values.report_date?.trim() || todayStr);
+    if (reportDateClean > todayStr) {
+      setFormError('Future dates are not allowed. Select today or a past date.');
+      return;
+    }
     if (mode === 'submit') {
       if (company?.require_gps && !gps) {
         setFormError('Your company requires GPS visit location before submitting.');
@@ -546,8 +554,10 @@ export default function NewReportScreen() {
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         {/* Report Date Box */}
         <Text style={styles.fieldLabel}>Report Date</Text>
-        <View style={styles.dateBox}>
-          <Calendar size={18} color="#2563EB" />
+        <View style={[styles.dateBox, errors.report_date ? { borderColor: '#DC2626' } : null]}>
+          <Pressable onPress={() => setDatePickerOpen(true)} hitSlop={8}>
+            <Calendar size={18} color="#2563EB" />
+          </Pressable>
           <Controller
             control={control}
             name="report_date"
@@ -560,8 +570,32 @@ export default function NewReportScreen() {
               />
             )}
           />
-          <Calendar size={18} color="#94A3B8" />
+          <Pressable
+            onPress={() => setDatePickerOpen(true)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Choose report date"
+            style={styles.dateIconBtn}
+          >
+            <Calendar size={18} color="#2563EB" />
+          </Pressable>
         </View>
+        {errors.report_date ? (
+          <Text style={{ fontSize: 12, color: '#DC2626', marginTop: -8, marginBottom: 10 }}>
+            {errors.report_date.message}
+          </Text>
+        ) : null}
+
+        <DatePickerModal
+          visible={datePickerOpen}
+          value={watch('report_date') || todayStr}
+          maxDate={todayStr}
+          onSelect={(iso) => {
+            setValue('report_date', iso, { shouldValidate: true, shouldDirty: true });
+            setFormError(null);
+          }}
+          onClose={() => setDatePickerOpen(false)}
+        />
 
         {/* Customer Visit Details */}
         <Text style={styles.sectionHeading}>Customer Visit Details</Text>
@@ -952,6 +986,11 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   dateInput: { flex: 1, fontSize: 14, fontWeight: '600', color: '#0F172A' },
+  dateIconBtn: {
+    padding: 6,
+    borderRadius: 8,
+    backgroundColor: '#EFF6FF',
+  },
   sectionHeading: { fontSize: 14, fontWeight: '800', color: '#0F172A', marginBottom: 8 },
   groupCard: {
     backgroundColor: '#FFFFFF',

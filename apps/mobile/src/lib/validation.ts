@@ -46,7 +46,12 @@ export const employeeRegisterSchema = z
   });
 
 export const dailyReportSchema = z.object({
-  report_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD date format'),
+  report_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD date format')
+    .refine((val) => val <= getLocalDateStr(), {
+      message: 'Future dates are not allowed. Select today or a past date.',
+    }),
   report_title: z.string().trim().optional().default(''),
   work_category: z.string().trim().optional().default(''),
   work_summary: z.string().trim().min(1, 'Work Summary is required'),

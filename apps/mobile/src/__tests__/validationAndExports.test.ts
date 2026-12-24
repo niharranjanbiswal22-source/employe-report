@@ -81,6 +81,16 @@ describe('Validation & Security Helpers', () => {
         work_summary: 'ok',
       }).success
     ).toBe(false);
+
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowStr = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+    expect(
+      dailyReportSchema.safeParse({
+        report_date: tomorrowStr,
+        work_summary: 'future test',
+      }).success
+    ).toBe(false);
   });
 
   it('calculates duration minutes & formats labels cleanly', () => {
