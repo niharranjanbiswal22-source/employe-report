@@ -311,10 +311,28 @@ export default function LoginScreen() {
               : 'Sign in with 6-digit Email OTP'}
           </Text>
 
-          {/* Indicator bars matching mockup */}
+          {/* Interactive indicator bars synced with Employee / Company Admin */}
           <View style={styles.indicatorRow}>
-            <View style={styles.indicatorActive} />
-            <View style={styles.indicatorIdle} />
+            <Pressable
+              onPress={() => handleSelectRoleCard('employee')}
+              hitSlop={8}
+              accessibilityLabel="Select Employee role"
+              style={
+                !superAdminMode && selectedRoleCard === 'employee'
+                  ? styles.indicatorActive
+                  : styles.indicatorIdle
+              }
+            />
+            <Pressable
+              onPress={() => handleSelectRoleCard('company_admin')}
+              hitSlop={8}
+              accessibilityLabel="Select Company Admin role"
+              style={
+                !superAdminMode && selectedRoleCard === 'company_admin'
+                  ? styles.indicatorActive
+                  : styles.indicatorIdle
+              }
+            />
           </View>
 
           {/* 2 ROLE SELECTOR CARDS (Super Admin is accessed from the pill below) */}
